@@ -1,9 +1,8 @@
 /**
- * Project creation and (de)serialisation for `.reelcut` files.
- * Runtime-only asset fields (status, progress, cache paths) are not saved;
- * they are recomputed when a project is opened.
+ * Project creation, project-level edits and (de)serialisation for `.reelcut` files.
  */
 import { DEFAULT_BOX, DEFAULT_OUTLINE } from "./overlays";
+import { defaultReframe, outputSize } from "./reframe";
 import {
   FONT_FAMILIES,
   type AspectRatio,
@@ -29,6 +28,32 @@ export function createProject(name = "Untitled project"): Project {
   };
 }
 
+/**
+ * Add an imported asset to the project and append a full-length clip for it,
+ * framed to fill the project's aspect ratio.
+ */
+export function appendMedia(project: Project, asset: MediaAsset, clipId: string): Project {
+  const clip: Clip = {
+    id: clipId,
+    assetId: asset.id,
+    inSec: 0,
+    outSec: asset.durationSec,
+    volume: 1,
+    muted: false,
+    reframe: defaultReframe({ w: asset.width, h: asset.height }, outputSize(project.aspect)),
+  };
+  return { ...project, assets: [...project.assets, asset], clips: [...project.clips, clip] };
+}
+
+/** Remove an asset and every clip that uses it. */
+export function removeAsset(project: Project, assetId: string): Project {
+  return {
+    ...project,
+    assets: project.assets.filter((a) => a.id !== assetId),
+    clips: project.clips.filter((c) => c.assetId !== assetId),
+  };
+}
+
 export class ProjectParseError extends Error {
   constructor(message: string) {
     super(message);
@@ -36,23 +61,8 @@ export class ProjectParseError extends Error {
   }
 }
 
-type SavedAsset = Pick<
-  MediaAsset,
-  "id" | "originalPath" | "name" | "durationSec" | "width" | "height" | "fps" | "hasAudio"
->;
-
 export function serialize(project: Project): string {
-  const assets: SavedAsset[] = project.assets.map((a) => ({
-    id: a.id,
-    originalPath: a.originalPath,
-    name: a.name,
-    durationSec: a.durationSec,
-    width: a.width,
-    height: a.height,
-    fps: a.fps,
-    hasAudio: a.hasAudio,
-  }));
-  return JSON.stringify({ ...project, assets }, null, 2);
+  return JSON.stringify(project, null, 2);
 }
 
 // ---- validation helpers -------------------------------------------------
@@ -89,18 +99,15 @@ function oneOf<T extends string | number>(v: unknown, options: readonly T[], pat
 
 function parseAsset(v: unknown, path: string): MediaAsset {
   const o = obj(v, path);
-  const originalPath = str(o.originalPath, `${path}.originalPath`);
   return {
     id: str(o.id, `${path}.id`),
-    originalPath,
-    editPath: originalPath,
+    originalPath: str(o.originalPath, `${path}.originalPath`),
     name: str(o.name, `${path}.name`),
     durationSec: num(o.durationSec, `${path}.durationSec`),
     width: num(o.width, `${path}.width`),
     height: num(o.height, `${path}.height`),
     fps: num(o.fps, `${path}.fps`),
     hasAudio: bool(o.hasAudio, `${path}.hasAudio`),
-    status: "probing",
   };
 }
 

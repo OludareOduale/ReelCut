@@ -1,38 +1,13 @@
-import { app, BrowserWindow, net, protocol, shell } from "electron";
+import { app, BrowserWindow, shell } from "electron";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { registerIpc } from "./ipc";
+import { handleAppProtocol, handleMediaProtocol, registerSchemes } from "./protocols";
 
 /** Dev server URL, set by scripts/dev.mjs. Unset in production. */
 const DEV_URL = process.env.ELECTRON_DEV_URL;
 const APP_ORIGIN = "app://reelcut";
 
-// Must run before `app.ready`: lets the static UI use fetch, workers, etc.
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: "app",
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
-  },
-]);
-
-/** Map an app:// request path onto a file inside the Next.js static export. */
-function resolveStaticPath(outDir: string, urlPath: string): string | null {
-  let rel = decodeURIComponent(urlPath);
-  if (rel === "/" || rel === "") rel = "/index.html";
-  else if (!path.extname(rel)) rel = `${rel}.html`;
-  const full = path.normalize(path.join(outDir, rel));
-  // Reject path traversal outside the export directory.
-  if (full !== outDir && !full.startsWith(outDir + path.sep)) return null;
-  return full;
-}
-
-function registerAppProtocol(): void {
-  const outDir = path.join(app.getAppPath(), "out");
-  protocol.handle("app", (request) => {
-    const file = resolveStaticPath(outDir, new URL(request.url).pathname);
-    if (!file) return new Response("Forbidden", { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
-  });
-}
+registerSchemes();
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -67,7 +42,10 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  if (!DEV_URL) registerAppProtocol();
+  // app.getAppPath() is the project root in dev and the app.asar root when packaged.
+  if (!DEV_URL) handleAppProtocol(path.join(app.getAppPath(), "out"));
+  handleMediaProtocol();
+  registerIpc();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

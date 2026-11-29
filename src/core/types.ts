@@ -3,14 +3,11 @@
 export type AspectRatio = "9:16" | "1:1" | "16:9";
 export type Fps = 30 | 60;
 
-export type AssetStatus = "probing" | "converting" | "ready" | "error";
-
+/** Persisted metadata about an imported media file (saved in the project). */
 export interface MediaAsset {
   id: string;
   /** The user's file. Never modified. */
   originalPath: string;
-  /** Path actually used for playback/export: originalPath or a cached edit copy. */
-  editPath: string;
   name: string;
   durationSec: number;
   /** Display size (after rotation metadata). */
@@ -18,10 +15,23 @@ export interface MediaAsset {
   height: number;
   fps: number;
   hasAudio: boolean;
-  status: AssetStatus;
+}
+
+export type MediaStatus = "probing" | "converting" | "ready" | "error";
+
+/**
+ * Runtime-only state for an asset (never saved, never part of undo history):
+ * import progress and the cached files derived from the original.
+ */
+export interface MediaRuntime {
+  status: MediaStatus;
+  /** Path used for playback/export: the original or a cached edit copy. */
+  editPath?: string;
   /** 0..1 while converting. */
-  convertProgress?: number;
+  progress?: number;
   error?: string;
+  /** Why an edit copy is being made (shown in the UI). */
+  reasons?: string[];
   thumbnails?: { path: string; intervalSec: number; count: number };
   peaks?: { path: string; samplesPerSec: number };
 }

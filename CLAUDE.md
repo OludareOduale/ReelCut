@@ -14,28 +14,41 @@ npm run electron:dev     # compile electron/*.ts, start Next dev server, open th
 npm test                 # Vitest unit tests, run once
 npm run test:watch       # Vitest watch mode
 npm run test:coverage    # Vitest with v8 coverage for src/core (fails below 95% lines)
+npm run test:media       # integration test of the ffprobe/ffmpeg import pipeline on generated fixtures (no Electron needed)
+npm run fixtures         # generate the synthetic test videos into .fixtures/ (also done by test:media)
 npm run lint             # ESLint + type-check of the UI (tsconfig.json) and Electron code (tsconfig.electron.json)
 npm run build            # next build (static export to out/) + tsc Electron code to dist-electron/
 npm start                # run the production build in Electron (run `npm run build` first)
 ```
 
 Before every commit: `npm run lint && npm test && npm run build` must all pass.
+For changes touching `electron/media/` or `src/core/ffmpeg-args.ts`, also run `npm run test:media`.
 
 Running Electron inside a headless Linux container (e.g. cloud sessions) as root needs a virtual display and no Chromium sandbox:
 `xvfb-run -a npx electron . --no-sandbox`
 
 ## Layout
 
-- `electron/` — main process (`main.ts`) and preload (`preload.ts`). Compiled to `dist-electron/` as CommonJS.
+- `electron/` — main process (`main.ts`, `ipc.ts`, `protocols.ts`) and preload (`preload.ts`). Compiled with the
+  `src/core` modules it imports to `dist-electron/` as CommonJS (entry: `dist-electron/electron/main.js`).
+  - `electron/media/` — ffprobe/ffmpeg wrappers (probe, edit copies). Plain Node, no Electron imports, so
+    `scripts/test-media.mjs` can run them directly.
+  - `media://local/<encoded path>` serves imported files (and their cached edit copies) with Range support.
+    Only paths in `allowedMediaPaths` are served. Edit copies are cached in `<userData>/cache/edit-copies/`.
   - Production UI is served from `out/` via the `app://reelcut/` protocol; dev uses `ELECTRON_DEV_URL`.
   - Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. The renderer only sees `window.reelcut` (typed in `src/types/reelcut-api.d.ts`). Keep that API narrow.
 - `src/app/` — Next.js App Router (single page). Must stay compatible with `output: "export"` (no server features).
 - `src/components/` — React UI.
+- `src/store/editor.ts` — Zustand store: the `Project` inside an undo `History`, plus runtime media state and
+  toasts kept OUTSIDE the history. All project edits go through `edit(fn, coalesceKey?)`.
+- `src/lib/` — renderer-side flows that talk to `window.reelcut` (e.g. `import-media.ts`).
 - `src/core/` — PURE logic (no React, DOM or Electron imports). Every module has a `*.test.ts` beside it.
 - `scripts/dev.mjs` — dev launcher used by `npm run electron:dev`.
+- `scripts/fixtures.mjs`, `scripts/test-media.mjs` — synthetic test videos and the media pipeline integration test.
 
 ## Rules
 
+- The preload script runs sandboxed: it may only `import type` from project files, never runtime imports.
 - Keep dependencies minimal. Justify any new dependency (and update SPEC.md §8) before adding it.
 - Timeline edit logic (trim, split, reorder, etc.) lives in `src/core` as pure, unit-tested functions.
 - One commit per working feature, with a conventional message (`feat(scope): …`).

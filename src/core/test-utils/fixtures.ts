@@ -17,14 +17,12 @@ export function makeAsset(id: string, extra: Partial<MediaAsset> = {}): MediaAss
   return {
     id,
     originalPath: `/videos/${id}.mp4`,
-    editPath: `/videos/${id}.mp4`,
     name: `${id}.mp4`,
     durationSec: 60,
     width: 1920,
     height: 1080,
     fps: 30,
     hasAudio: true,
-    status: "ready",
     ...extra,
   };
 }

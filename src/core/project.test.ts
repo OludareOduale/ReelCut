@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyStylePreset, createOverlay } from "./overlays";
-import { ProjectParseError, createProject, deserialize, findMissingAssets, serialize } from "./project";
+import { ProjectParseError, appendMedia, createProject, removeAsset, deserialize, findMissingAssets, serialize } from "./project";
 import { makeAsset, makeClip } from "./test-utils/fixtures";
 import type { Project } from "./types";
 
@@ -10,7 +10,7 @@ function sampleProject(): Project {
     aspect: "1:1",
     fps: 60,
     background: { mode: "color", color: "#112233" },
-    assets: [makeAsset("a1", { editPath: "/cache/abc.mp4", status: "converting", convertProgress: 0.4 })],
+    assets: [makeAsset("a1")],
     clips: [makeClip("c1", 1, 5, { volume: 1.2, reframe: { zoom: 2, offsetX: 0.5, offsetY: 0 } })],
     overlays: [applyStylePreset(createOverlay("o1", 0, 4), "captionBox")],
   };
@@ -32,27 +32,15 @@ describe("createProject", () => {
 });
 
 describe("serialize / deserialize", () => {
-  it("round-trips everything except runtime asset state", () => {
+  it("round-trips a project exactly", () => {
     const p = sampleProject();
-    const back = deserialize(serialize(p));
-    expect(back.clips).toEqual(p.clips);
-    expect(back.overlays).toEqual(p.overlays);
-    expect(back.aspect).toBe("1:1");
-    expect(back.fps).toBe(60);
-    expect(back.background).toEqual(p.background);
-    expect(back.assets[0]).toEqual({
-      ...p.assets[0],
-      editPath: p.assets[0].originalPath,
-      status: "probing",
-      convertProgress: undefined,
-    });
+    expect(deserialize(serialize(p))).toEqual(p);
   });
 
-  it("does not write runtime asset fields to disk", () => {
+  it("ignores unknown extra fields", () => {
     const json = JSON.parse(serialize(sampleProject()));
-    expect(json.assets[0]).not.toHaveProperty("editPath");
-    expect(json.assets[0]).not.toHaveProperty("status");
-    expect(json.assets[0]).not.toHaveProperty("convertProgress");
+    json.assets[0].status = "ready";
+    expect(deserialize(JSON.stringify(json)).assets[0]).not.toHaveProperty("status");
   });
 
   it("fills in default outline/box when they are missing", () => {
@@ -129,5 +117,31 @@ describe("findMissingAssets", () => {
     const p = { ...sampleProject(), assets: [makeAsset("a1"), makeAsset("a2")] };
     const missing = findMissingAssets(p, (path) => path.includes("a1"));
     expect(missing.map((a) => a.id)).toEqual(["a2"]);
+  });
+});
+
+describe("appendMedia / removeAsset", () => {
+  it("appends the asset and a full-length clip that fills the frame", () => {
+    const asset = makeAsset("a1", { durationSec: 42, width: 1920, height: 1080 });
+    const p = appendMedia(createProject(), asset, "c1");
+    expect(p.assets).toEqual([asset]);
+    expect(p.clips).toHaveLength(1);
+    expect(p.clips[0]).toMatchObject({ id: "c1", assetId: "a1", inSec: 0, outSec: 42, volume: 1, muted: false });
+    expect(p.clips[0].reframe.zoom).toBeCloseTo((16 / 9) ** 2);
+  });
+
+  it("appends after existing clips", () => {
+    let p = appendMedia(createProject(), makeAsset("a1"), "c1");
+    p = appendMedia(p, makeAsset("a2"), "c2");
+    expect(p.clips.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+
+  it("removes an asset and all of its clips", () => {
+    let p = appendMedia(createProject(), makeAsset("a1"), "c1");
+    p = appendMedia(p, makeAsset("a2"), "c2");
+    p = { ...p, clips: [...p.clips, { ...p.clips[0], id: "c3" }] };
+    const out = removeAsset(p, "a1");
+    expect(out.assets.map((a) => a.id)).toEqual(["a2"]);
+    expect(out.clips.map((c) => c.id)).toEqual(["c2"]);
   });
 });

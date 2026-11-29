@@ -321,7 +321,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 | `next`, `react`, `react-dom` | Your chosen UI stack. Used as a static export (`output: 'export'`) with no Next server at runtime. |
 | `zustand` | A small (~1 KB) editor state store, as requested. |
 | `mediabunny` | One library for MP4 demux, WebCodecs decode and MP4 mux, with streaming output. It replaces writing a demuxer and muxer by hand. (It is the maintained successor to `mp4-muxer`.) |
-| `ffmpeg-static`, `ffprobe-static` | Ship native ffmpeg/ffprobe binaries per platform, so users don't have to install ffmpeg. |
+| `ffmpeg-static`, `ffprobe-static` | Ship native ffmpeg/ffprobe binaries per platform, so users don't have to install ffmpeg. (Bundled versions: ffmpeg 7.0.2, ffprobe 4.0.2.) |
 
 **Dev**
 | Package | Why |
@@ -339,7 +339,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 
 - **Unit (Vitest):** all of `src/core/*` (timeline ops, time mapping, overlays, reframe math, history coalescing, serialisation/migration, proxy decision), plus small pure helpers in `src/render` such as the audio fade-gain function and the frame-index↔time mapping.
 - **Fixtures:** short synthetic test videos generated with the bundled ffmpeg (`testsrc` + `sine`) by a script. No binary fixtures are committed.
-- **Integration smoke test (scripted):** `npm run test:export` generates fixtures, runs the main-process media pipeline (probe → edit copy → thumbnails → peaks) under Node, and checks the outputs with ffprobe. The renderer's WebCodecs export is verified by an Electron-run smoke script that exports a 5 s fixture project and checks it with ffprobe for codec, resolution, fps and duration ±1 frame.
+- **Integration test (scripted):** `npm run test:media` generates fixtures (H.264 MP4, rotated HEVC 10-bit HLG MOV, MKV, PCM-audio MOV), runs the main-process media pipeline (probe → edit copy, and thumbnails → peaks from F3) under Node, and checks the outputs with ffprobe, including cancellation and cache hits. The renderer's WebCodecs export is verified by an Electron-run smoke script that exports a 5 s fixture project and checks it with ffprobe for codec, resolution, fps and duration ±1 frame.
 - **After every feature:** `npm run lint && npm test && npm run build` must pass before committing.
 
 ## 10. Commands (to be mirrored in `CLAUDE.md`)
@@ -350,7 +350,8 @@ npm run dev            # Next.js dev server only (UI in a browser tab; no Electr
 npm run electron:dev   # Next dev server + Electron window with hot reload
 npm test               # Vitest unit tests (run once)
 npm run test:watch     # Vitest watch mode
-npm run test:export    # media pipeline + export smoke tests (needs ffmpeg binaries)
+npm run test:media     # media pipeline integration test on generated fixtures
+npm run test:export    # export smoke test (F11)
 npm run lint           # ESLint + tsc --noEmit
 npm run build          # next build (static export to /out) + compile Electron TS to /dist-electron
 npm run dist           # build + electron-builder installer for the current OS
@@ -375,6 +376,7 @@ Multi-track audio/video, music tracks, mixing, effects/filters/colour grading, t
 | Risk | Mitigation |
 |---|---|
 | WebCodecs AAC encode is unavailable on some OS/hardware | Detect with `AudioEncoder.isConfigSupported`. Fallback: encode the audio track in the main process with native ffmpeg and mux it in a final `-c copy` pass. |
+| Bundled ffprobe is old (4.0.2) and may misread brand-new container features | Probing is isolated in `parseFfprobe`; swap to a newer ffprobe build if a real file fails. Verified on rotated HEVC HLG fixtures. |
 | ffmpeg-static build lacks `zscale` for HDR tone-mapping on some platform | Detect filters at startup, falling back to the `colorspace`/`tonemap` chain. Tested on iPhone HDR samples. |
 | Seeking `<video>` at cuts causes preview stalls | Pre-roll the next clip on a second element. Edit copies use 1 s GOPs for fast seeks. |
 | Variable-frame-rate phone/OBS footage drifts in A/V sync | The VFR check in `needsEditCopy` forces a CFR edit copy. |
