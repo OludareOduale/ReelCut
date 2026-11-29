@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { probeFile } = require("../dist-electron/electron/media/probe.js");
 const { createEditCopy } = require("../dist-electron/electron/media/edit-copy.js");
 const { needsEditCopy } = require("../dist-electron/src/core/proxy.js");
+const { generateThumbnails, generatePeaks } = require("../dist-electron/electron/media/analyze.js");
 
 const fixtures = generateFixtures(path.resolve(".fixtures"));
 const cacheDir = mkdtempSync(path.join(os.tmpdir(), "reelcut-cache-"));
@@ -56,6 +57,30 @@ for (const [name, exp] of Object.entries(expectations)) {
     failures++;
     console.error(`  ✗ ${name}: ${err.message}`);
   }
+}
+
+// Thumbnails + waveform peaks for a 1080p clip with a 440 Hz sine (amplitude 1/8).
+try {
+  const input = path.join(fixtures, "h264-1080p30.mp4");
+  const probe = await probeFile(input);
+  const started = Date.now();
+  const sprite = await generateThumbnails(input, probe, cacheDir);
+  const spriteInfo = await probeFile(sprite.path).catch(() => null);
+  assert.equal(sprite.count, 1);
+  assert.equal(sprite.tileW, 160);
+  assert.ok(spriteInfo && spriteInfo.width === 160 && spriteInfo.height === 90, "sprite is one 160x90 tile");
+  const peaks = await generatePeaks(input, probe.hasAudio, cacheDir);
+  const { readFileSync } = await import("node:fs");
+  const buf = readFileSync(peaks.path);
+  const values = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+  assert.ok(Math.abs(values.length / 2 - 200) <= 2, `~200 peak buckets for 2 s, got ${values.length / 2}`);
+  const max = Math.max(...values);
+  assert.ok(max > 0.1 && max < 0.15, `sine peak ~0.125, got ${max}`);
+  assert.equal(await generatePeaks(input, false, cacheDir), null, "no peaks without audio");
+  console.log(`  ✓ thumbnails + peaks in ${Date.now() - started} ms`);
+} catch (err) {
+  failures++;
+  console.error(`  ✗ thumbnails/peaks: ${err.message}`);
 }
 
 // Cancellation leaves no partial file behind.

@@ -17,6 +17,22 @@ export interface MediaAsset {
   hasAudio: boolean;
 }
 
+/** A sprite sheet of thumbnails laid out left-to-right, top-to-bottom. */
+export interface ThumbnailSprite {
+  path: string;
+  intervalSec: number;
+  count: number;
+  columns: number;
+  tileW: number;
+  tileH: number;
+}
+
+/** Interleaved Float32 [min, max] waveform peaks (little-endian file). */
+export interface PeaksFile {
+  path: string;
+  peaksPerSec: number;
+}
+
 export type MediaStatus = "probing" | "converting" | "ready" | "error";
 
 /**
@@ -32,8 +48,8 @@ export interface MediaRuntime {
   error?: string;
   /** Why an edit copy is being made (shown in the UI). */
   reasons?: string[];
-  thumbnails?: { path: string; intervalSec: number; count: number };
-  peaks?: { path: string; samplesPerSec: number };
+  thumbnails?: ThumbnailSprite;
+  peaks?: PeaksFile;
 }
 
 export interface Reframe {

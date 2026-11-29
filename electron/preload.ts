@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-import type { PrepareResult, ProbeResult } from "../src/core/ipc-types";
+import type { AnalyzeResult, PrepareResult, ProbeResult } from "../src/core/ipc-types";
 
 /**
  * The only bridge between the sandboxed renderer and Node/Electron.
@@ -21,6 +21,9 @@ const api = {
   /** Make the file playable: returns its own path or the path of a cached edit copy. */
   prepareMedia: (jobId: string, filePath: string): Promise<PrepareResult> =>
     ipcRenderer.invoke("media:prepare", jobId, filePath),
+
+  /** Generate (or load cached) timeline thumbnails and waveform peaks for a prepared file. */
+  analyzeMedia: (editPath: string): Promise<AnalyzeResult> => ipcRenderer.invoke("media:analyze", editPath),
 
   cancelPrepare: (jobId: string): Promise<void> => ipcRenderer.invoke("media:cancel", jobId),
 

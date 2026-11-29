@@ -63,6 +63,7 @@ export async function importPaths(paths: string[]): Promise<void> {
     );
     edit((p) => appendMedia(p, asset, createId()));
     if (editCopy.needed) void prepare(asset.id, filePath);
+    else void analyze(asset.id, filePath);
   }
 }
 
@@ -73,9 +74,22 @@ async function prepare(assetId: string, filePath: string): Promise<void> {
   const result = await api.prepareMedia(assetId, filePath);
   if (result.ok) {
     setMedia(assetId, { status: "ready", editPath: result.editPath, progress: 1 });
+    void analyze(assetId, result.editPath);
   } else {
     setMedia(assetId, { status: "error", error: result.error });
     if (!result.cancelled) pushToast("error", `${fileName(filePath)}: ${result.error}`);
+  }
+}
+
+/** Load timeline thumbnails and waveform peaks. Failures only cost the visuals, so they are not fatal. */
+async function analyze(assetId: string, editPath: string): Promise<void> {
+  const api = window.reelcut;
+  if (!api) return;
+  const result = await api.analyzeMedia(editPath);
+  if (result.ok) {
+    useEditor.getState().setMedia(assetId, { thumbnails: result.thumbnails, peaks: result.peaks ?? undefined });
+  } else {
+    console.warn(`Timeline analysis failed for ${editPath}: ${result.error}`);
   }
 }
 

@@ -31,14 +31,19 @@ Running Electron inside a headless Linux container (e.g. cloud sessions) as root
 
 - `electron/` — main process (`main.ts`, `ipc.ts`, `protocols.ts`) and preload (`preload.ts`). Compiled with the
   `src/core` modules it imports to `dist-electron/` as CommonJS (entry: `dist-electron/electron/main.js`).
-  - `electron/media/` — ffprobe/ffmpeg wrappers (probe, edit copies). Plain Node, no Electron imports, so
+  - `electron/media/` — ffprobe/ffmpeg wrappers (probe, edit copies, thumbnail sprites + waveform peaks in `analyze.ts`). Plain Node, no Electron imports, so
     `scripts/test-media.mjs` can run them directly.
   - `media://local/<encoded path>` serves imported files (and their cached edit copies) with Range support.
-    Only paths in `allowedMediaPaths` are served. Edit copies are cached in `<userData>/cache/edit-copies/`.
+    Only paths in `allowedMediaPaths` are served. Edit copies, thumbnail sprites and peaks are cached in
+    `<userData>/cache/{edit-copies,thumbnails,peaks}/`. Bump the cache-key version string when an output format changes.
   - Production UI is served from `out/` via the `app://reelcut/` protocol; dev uses `ELECTRON_DEV_URL`.
   - Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. The renderer only sees `window.reelcut` (typed in `src/types/reelcut-api.d.ts`). Keep that API narrow.
 - `src/app/` — Next.js App Router (single page). Must stay compatible with `output: "export"` (no server features).
 - `src/components/` — React UI.
+  - `timeline/` — the timeline: one viewport-sized canvas (`draw.ts`: ruler, thumbnails, waveforms; redrawn on
+    scroll/zoom) under DOM clip boxes (`ClipBox.tsx`). Sprites/peaks are loaded once in `assets-cache.ts`.
+    Vertical sizes live in `layout.ts`. Never size a canvas to the full timeline width (5-min clips at max zoom
+    exceed browser canvas limits).
 - `src/store/editor.ts` — Zustand store: the `Project` inside an undo `History`, plus runtime media state and
   toasts kept OUTSIDE the history. All project edits go through `edit(fn, coalesceKey?)`.
 - `src/lib/` — renderer-side flows that talk to `window.reelcut` (e.g. `import-media.ts`).

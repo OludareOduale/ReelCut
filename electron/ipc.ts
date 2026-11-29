@@ -3,8 +3,9 @@ import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { SUPPORTED_EXTENSIONS } from "../src/core/ffmpeg-args";
-import type { PrepareResult, ProbeResult } from "../src/core/ipc-types";
+import type { AnalyzeResult, PrepareResult, ProbeResult } from "../src/core/ipc-types";
 import { needsEditCopy } from "../src/core/proxy";
+import { generatePeaks, generateThumbnails } from "./media/analyze";
 import { createEditCopy } from "./media/edit-copy";
 import { probeFile } from "./media/probe";
 import { SerialQueue } from "./media/queue";
@@ -12,6 +13,11 @@ import { CancelledError } from "./media/run";
 import { allowedMediaPaths } from "./protocols";
 
 const conversions = new SerialQueue();
+const analyses = new SerialQueue();
+
+function cacheDir(kind: string): string {
+  return path.join(app.getPath("userData"), "cache", kind);
+}
 const jobs = new Map<string, AbortController>();
 
 function errorMessage(err: unknown): string {
@@ -63,9 +69,8 @@ export function registerIpc(): void {
       const probe = await probeFile(filePath);
       allowedMediaPaths.add(filePath);
       if (!needsEditCopy(probe).needed) return { ok: true, editPath: filePath };
-      const cacheDir = path.join(app.getPath("userData"), "cache", "edit-copies");
       const editPath = await conversions.push(() =>
-        createEditCopy(filePath, probe, cacheDir, {
+        createEditCopy(filePath, probe, cacheDir("edit-copies"), {
           signal: controller.signal,
           onProgress: (fraction) => {
             if (!event.sender.isDestroyed()) event.sender.send("media:progress", jobId, fraction);
@@ -79,6 +84,28 @@ export function registerIpc(): void {
       return { ok: false, error: cancelled ? "Cancelled" : errorMessage(err), cancelled };
     } finally {
       jobs.delete(jobId);
+    }
+  });
+
+  /** Thumbnail sprite + waveform peaks for a playable file (original or edit copy). */
+  ipcMain.handle("media:analyze", async (_event, editPath: unknown): Promise<AnalyzeResult> => {
+    // Only files that were already imported/prepared may be analysed.
+    if (typeof editPath !== "string" || !allowedMediaPaths.has(editPath)) {
+      return { ok: false, error: "Unknown media file." };
+    }
+    try {
+      return await analyses.push(async () => {
+        const probe = await probeFile(editPath);
+        const [thumbnails, peaks] = await Promise.all([
+          generateThumbnails(editPath, probe, cacheDir("thumbnails")),
+          generatePeaks(editPath, probe.hasAudio, cacheDir("peaks")),
+        ]);
+        allowedMediaPaths.add(thumbnails.path);
+        if (peaks) allowedMediaPaths.add(peaks.path);
+        return { ok: true as const, thumbnails, peaks };
+      });
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
     }
   });
 

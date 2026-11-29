@@ -28,5 +28,6 @@ export function mediaContentType(filePath: string): string {
   if (lower.endsWith(".mkv")) return "video/x-matroska";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
   if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".f32")) return "application/octet-stream";
   return "application/octet-stream";
 }

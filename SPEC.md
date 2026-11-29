@@ -218,8 +218,9 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 ### F3. Timeline view: thumbnails + waveform
 - A horizontal timeline with a time ruler, zoom (Ctrl/Cmd+scroll and a slider) and a playhead.
 - Each clip block shows a **thumbnail strip** and an **audio waveform**. Both are generated once per asset by native ffmpeg and cached:
-  - Thumbnails: one frame every N seconds (adaptive, ~1 per 2 s, max 300) scaled to 90 px high, into a sprite image.
-  - Peaks: mono 8 kHz PCM → min/max per 10 ms bucket → a binary `Float32Array` file.
+  - Thumbnails: one frame every N seconds (adaptive, ~1 per 2 s, max 300) scaled to 90 px high, tiled 20 per row into one JPEG sprite. Only keyframes are decoded (`-skip_frame nokey`), which is fast; edit copies have 1 s keyframes, and directly-played files with sparse keyframes show the nearest keyframe. Measured: 5-min 1080p in ~1.9 s for thumbnails + peaks on 4 cores.
+  - Peaks: mono 8 kHz PCM → min/max per 10 ms bucket → a binary `Float32Array` file (drawn with square-root scaling so quiet speech is visible).
+- Zoom 2–400 px/s; the timeline auto-fits after each import and has a **Fit** button. Wheel scrolls horizontally; clicking/dragging the ruler moves the playhead.
 - Virtualised rendering: only visible clips and thumbnails are drawn, so a 5-minute clip stays smooth.
 - **AC:** A 5-minute clip shows thumbnails and a waveform within ~10 s of import, and the timeline scrolls and zooms at 60 fps.
 - Commit: `feat(timeline): timeline with thumbnail strips, waveform and zoom`

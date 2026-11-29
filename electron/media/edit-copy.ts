@@ -21,10 +21,11 @@ export function hasZscale(): Promise<boolean> {
   return zscaleAvailable;
 }
 
-export async function editCopyKey(inputPath: string): Promise<string> {
+/** Cache key for files derived from `inputPath`; changes when the file changes. */
+export async function cacheKey(inputPath: string, kind: string): Promise<string> {
   const stat = await fs.stat(inputPath);
   return createHash("sha1")
-    .update(`${path.resolve(inputPath)}|${stat.size}|${stat.mtimeMs}|v1`)
+    .update(`${path.resolve(inputPath)}|${stat.size}|${stat.mtimeMs}|${kind}`)
     .digest("hex");
 }
 
@@ -35,7 +36,7 @@ export async function createEditCopy(
   opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
 ): Promise<string> {
   await fs.mkdir(cacheDir, { recursive: true });
-  const output = path.join(cacheDir, `${await editCopyKey(inputPath)}.mp4`);
+  const output = path.join(cacheDir, `${await cacheKey(inputPath, "edit-copy-v1")}.mp4`);
   try {
     await fs.access(output);
     opts.onProgress?.(1);
