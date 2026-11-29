@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* ReelCut is a dark-only editor UI. */
+@theme {
+  --color-bg: #0b0b0f;
+  --color-panel: #15151c;
+  --color-panel-2: #1d1d26;
+  --color-border: #2a2a36;
+  --color-fg: #e8e8ee;
+  --color-muted: #8b8b9a;
+  --color-accent: #7c5cff;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  user-select: none;
+}
