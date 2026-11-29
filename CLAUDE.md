@@ -13,7 +13,7 @@ npm run dev              # Next.js dev server only, UI in a browser at http://lo
 npm run electron:dev     # compile electron/*.ts, start Next dev server, open the Electron window pointed at it
 npm test                 # Vitest unit tests, run once
 npm run test:watch       # Vitest watch mode
-npm run test:coverage    # Vitest with v8 coverage for src/core
+npm run test:coverage    # Vitest with v8 coverage for src/core (fails below 95% lines)
 npm run lint             # ESLint + type-check of the UI (tsconfig.json) and Electron code (tsconfig.electron.json)
 npm run build            # next build (static export to out/) + tsc Electron code to dist-electron/
 npm start                # run the production build in Electron (run `npm run build` first)

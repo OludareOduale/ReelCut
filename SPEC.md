@@ -162,10 +162,10 @@ The timeline is a **single, gapless, magnetic video track**: clip N+1 starts whe
 - `clipDuration(clip)`, `timelineDuration(clips)`
 - `clipStartTimes(clips): number[]`
 - `locate(clips, t) → { index, clip, sourceSec } | null`, which maps timeline time to a clip and source time
-- `trimStart(clips, clipId, newInSec, asset)` / `trimEnd(clips, clipId, newOutSec, asset)`. Both clamp to `[0, asset.durationSec]` and enforce a minimum duration of 1 frame (`MIN_CLIP_SEC = 1/60`).
-- `split(clips, t, idGen) → clips`. Splits the clip under timeline time `t` into two. It is a no-op if `t` is within 1 frame of a clip boundary or outside the timeline. Both halves keep volume, mute and reframe.
+- `trimStart(clips, clipId, newInSec)` / `trimEnd(clips, clipId, newOutSec, assetDurationSec)`. Both clamp to `[0, asset.durationSec]` and enforce a minimum duration of 1 frame (`MIN_CLIP_SEC = 1/60`).
+- `split(clips, t, newClipId) → clips`. Splits the clip under timeline time `t` into two. It is a no-op if `t` is within 1 frame of a clip boundary or outside the timeline. Both halves keep volume, mute and reframe.
 - `reorder(clips, fromIndex, toIndex)`
-- `removeClip(clips, clipId)`
+- `removeClip(clips, clipId)`, `updateClip(clips, clipId, {volume|muted|reframe})`
 - `snapToFrame(t, fps)`
 
 `src/core/overlays.ts`
@@ -173,7 +173,8 @@ The timeline is a **single, gapless, magnetic video track**: clip N+1 starts whe
 - `setOverlayTiming(o, start, end, timelineDur)`. Clamps to the timeline with a minimum length of 0.1 s.
 - `layoutText(overlay, measure)` (in `text-layout.ts`): returns line breaks and the text/box rectangles.
 - `activeOverlays(overlays, t)`. Returns overlays where `start ≤ t < end`, in draw order.
-- `clampOverlaysToDuration(overlays, dur)`. Runs after edits that shorten the timeline: overlays fully past the end are kept but flagged as out of range, and partial ones are clipped at render time.
+- `visibleOverlayRange(overlay, dur)`. After edits that shorten the timeline, overlays fully past the end are kept but flagged as out of range (null), and partial ones are clipped at render time.
+- `moveOverlay`, `applyStylePreset` (Plain / Outlined / Caption box).
 
 `src/core/reframe.ts`
 - `outputSize(aspect) → {w,h}`: 9:16 → 1080×1920, 1:1 → 1080×1080, 16:9 → 1920×1080
@@ -185,7 +186,7 @@ The timeline is a **single, gapless, magnetic video track**: clip N+1 starts whe
 
 `src/core/project.ts`: `serialize(project)`, `deserialize(json)` with schema validation and a migration hook. It flags missing media so the UI can offer to relink it.
 
-`src/core/proxy.ts`: `needsEditCopy(probe) → { needed: boolean; reasons: string[] }`. An edit copy is needed when:
+`src/core/proxy.ts`: `parseFfprobe(json) → ProbeInfo` (rotation-aware display size, cover-art ignored), and `needsEditCopy(probe) → { needed: boolean; reasons: string[] }`. An edit copy is needed when:
 - the codec is not H.264, **or**
 - it is HDR (`color_transfer` ∈ {smpte2084, arib-std-b67}) or 10-bit pixel format, **or**
 - either dimension is > 1920 (portrait-aware), **or**

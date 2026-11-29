@@ -1,0 +1,201 @@
+/**
+ * Project creation and (de)serialisation for `.reelcut` files.
+ * Runtime-only asset fields (status, progress, cache paths) are not saved;
+ * they are recomputed when a project is opened.
+ */
+import { DEFAULT_BOX, DEFAULT_OUTLINE } from "./overlays";
+import {
+  FONT_FAMILIES,
+  type AspectRatio,
+  type Clip,
+  type FontFamily,
+  type MediaAsset,
+  type Project,
+  type TextOverlay,
+} from "./types";
+
+export const CURRENT_SCHEMA_VERSION = 1;
+
+export function createProject(name = "Untitled project"): Project {
+  return {
+    schemaVersion: 1,
+    name,
+    aspect: "9:16",
+    fps: 30,
+    background: { mode: "blur", color: "#000000" },
+    assets: [],
+    clips: [],
+    overlays: [],
+  };
+}
+
+export class ProjectParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProjectParseError";
+  }
+}
+
+type SavedAsset = Pick<
+  MediaAsset,
+  "id" | "originalPath" | "name" | "durationSec" | "width" | "height" | "fps" | "hasAudio"
+>;
+
+export function serialize(project: Project): string {
+  const assets: SavedAsset[] = project.assets.map((a) => ({
+    id: a.id,
+    originalPath: a.originalPath,
+    name: a.name,
+    durationSec: a.durationSec,
+    width: a.width,
+    height: a.height,
+    fps: a.fps,
+    hasAudio: a.hasAudio,
+  }));
+  return JSON.stringify({ ...project, assets }, null, 2);
+}
+
+// ---- validation helpers -------------------------------------------------
+
+type Obj = Record<string, unknown>;
+
+function fail(path: string, expected: string): never {
+  throw new ProjectParseError(`Invalid project file: "${path}" should be ${expected}.`);
+}
+function obj(v: unknown, path: string): Obj {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) fail(path, "an object");
+  return v as Obj;
+}
+function arr(v: unknown, path: string): unknown[] {
+  if (!Array.isArray(v)) fail(path, "an array");
+  return v;
+}
+function str(v: unknown, path: string): string {
+  if (typeof v !== "string") fail(path, "a string");
+  return v;
+}
+function num(v: unknown, path: string): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) fail(path, "a number");
+  return v;
+}
+function bool(v: unknown, path: string): boolean {
+  if (typeof v !== "boolean") fail(path, "true or false");
+  return v;
+}
+function oneOf<T extends string | number>(v: unknown, options: readonly T[], path: string): T {
+  if (!options.includes(v as T)) fail(path, `one of ${options.join(", ")}`);
+  return v as T;
+}
+
+function parseAsset(v: unknown, path: string): MediaAsset {
+  const o = obj(v, path);
+  const originalPath = str(o.originalPath, `${path}.originalPath`);
+  return {
+    id: str(o.id, `${path}.id`),
+    originalPath,
+    editPath: originalPath,
+    name: str(o.name, `${path}.name`),
+    durationSec: num(o.durationSec, `${path}.durationSec`),
+    width: num(o.width, `${path}.width`),
+    height: num(o.height, `${path}.height`),
+    fps: num(o.fps, `${path}.fps`),
+    hasAudio: bool(o.hasAudio, `${path}.hasAudio`),
+    status: "probing",
+  };
+}
+
+function parseClip(v: unknown, path: string): Clip {
+  const o = obj(v, path);
+  const r = obj(o.reframe, `${path}.reframe`);
+  return {
+    id: str(o.id, `${path}.id`),
+    assetId: str(o.assetId, `${path}.assetId`),
+    inSec: num(o.inSec, `${path}.inSec`),
+    outSec: num(o.outSec, `${path}.outSec`),
+    volume: num(o.volume, `${path}.volume`),
+    muted: bool(o.muted, `${path}.muted`),
+    reframe: {
+      zoom: num(r.zoom, `${path}.reframe.zoom`),
+      offsetX: num(r.offsetX, `${path}.reframe.offsetX`),
+      offsetY: num(r.offsetY, `${path}.reframe.offsetY`),
+    },
+  };
+}
+
+function parseOverlay(v: unknown, path: string): TextOverlay {
+  const o = obj(v, path);
+  // outline/box are optional in the file so older or hand-edited files still open.
+  const ol = o.outline === undefined ? {} : obj(o.outline, `${path}.outline`);
+  const bx = o.box === undefined ? {} : obj(o.box, `${path}.box`);
+  const orDefault = <T>(value: unknown, fallback: T, parse: (x: unknown, p: string) => T, p: string): T =>
+    value === undefined ? fallback : parse(value, p);
+  return {
+    id: str(o.id, `${path}.id`),
+    text: str(o.text, `${path}.text`),
+    startSec: num(o.startSec, `${path}.startSec`),
+    endSec: num(o.endSec, `${path}.endSec`),
+    x: num(o.x, `${path}.x`),
+    y: num(o.y, `${path}.y`),
+    fontFamily: oneOf<FontFamily>(o.fontFamily, FONT_FAMILIES, `${path}.fontFamily`),
+    fontSizePx: num(o.fontSizePx, `${path}.fontSizePx`),
+    color: str(o.color, `${path}.color`),
+    outline: {
+      enabled: orDefault(ol.enabled, DEFAULT_OUTLINE.enabled, bool, `${path}.outline.enabled`),
+      color: orDefault(ol.color, DEFAULT_OUTLINE.color, str, `${path}.outline.color`),
+      widthPx: orDefault(ol.widthPx, DEFAULT_OUTLINE.widthPx, num, `${path}.outline.widthPx`),
+    },
+    box: {
+      enabled: orDefault(bx.enabled, DEFAULT_BOX.enabled, bool, `${path}.box.enabled`),
+      color: orDefault(bx.color, DEFAULT_BOX.color, str, `${path}.box.color`),
+      opacity: orDefault(bx.opacity, DEFAULT_BOX.opacity, num, `${path}.box.opacity`),
+      paddingPx: orDefault(bx.paddingPx, DEFAULT_BOX.paddingPx, num, `${path}.box.paddingPx`),
+      radiusPx: orDefault(bx.radiusPx, DEFAULT_BOX.radiusPx, num, `${path}.box.radiusPx`),
+    },
+  };
+}
+
+/** Upgrade older file formats to the current schema. Only v1 exists so far. */
+function migrate(raw: Obj): Obj {
+  const version = num(raw.schemaVersion, "schemaVersion");
+  if (version > CURRENT_SCHEMA_VERSION) {
+    throw new ProjectParseError(
+      `This project was saved by a newer version of ReelCut (format v${version}). Please update the app.`,
+    );
+  }
+  if (version !== 1) fail("schemaVersion", "1");
+  return raw;
+}
+
+export function deserialize(json: string): Project {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new ProjectParseError("Invalid project file: not valid JSON.");
+  }
+  const raw = migrate(obj(parsed, "(root)"));
+  const bg = obj(raw.background, "background");
+  const project: Project = {
+    schemaVersion: 1,
+    name: str(raw.name, "name"),
+    aspect: oneOf<AspectRatio>(raw.aspect, ["9:16", "1:1", "16:9"], "aspect"),
+    fps: oneOf<30 | 60>(raw.fps, [30, 60], "fps"),
+    background: {
+      mode: oneOf(bg.mode, ["blur", "color"] as const, "background.mode"),
+      color: str(bg.color, "background.color"),
+    },
+    assets: arr(raw.assets, "assets").map((a, i) => parseAsset(a, `assets[${i}]`)),
+    clips: arr(raw.clips, "clips").map((c, i) => parseClip(c, `clips[${i}]`)),
+    overlays: arr(raw.overlays, "overlays").map((o, i) => parseOverlay(o, `overlays[${i}]`)),
+  };
+  const assetIds = new Set(project.assets.map((a) => a.id));
+  project.clips.forEach((c, i) => {
+    if (!assetIds.has(c.assetId)) fail(`clips[${i}].assetId`, "the id of an asset in this project");
+  });
+  return project;
+}
+
+/** Assets whose original file no longer exists (so the UI can offer "Relink…"). */
+export function findMissingAssets(project: Project, exists: (path: string) => boolean): MediaAsset[] {
+  return project.assets.filter((a) => !exists(a.originalPath));
+}
