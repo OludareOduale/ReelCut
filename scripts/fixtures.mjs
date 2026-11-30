@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ffmpeg = require("ffmpeg-static");
@@ -58,7 +59,7 @@ export function generateFixtures(outDir) {
   return outDir;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = generateFixtures(path.resolve(process.argv[2] ?? ".fixtures"));
   console.log(`Fixtures in ${dir}`);
 }

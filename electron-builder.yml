@@ -1,0 +1,53 @@
+# Installer configuration (electron-builder). See SPEC.md F12 and README "Installing".
+appId: com.reelcut.app
+productName: ReelCut
+copyright: Copyright © 2026 ReelCut contributors
+directories:
+  output: release
+  buildResources: resources
+files:
+  - package.json
+  - dist-electron/**
+  - out/**
+  # ffprobe-static ships binaries for every OS; each platform below excludes the others.
+  - "!**/*.map"
+asarUnpack:
+  # Native binaries must live outside app.asar to be executable.
+  - node_modules/ffmpeg-static/**
+  - node_modules/ffprobe-static/**
+afterPack: scripts/after-pack.cjs
+mac:
+  category: public.app-category.video
+  target: dmg
+  icon: resources/icon.png
+  # Ad-hoc signature only (no Apple Developer ID); see README for the first-launch step.
+  identity: "-"
+  hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: ReelCut does not record audio.
+  files:
+    - "!node_modules/ffprobe-static/bin/{win32,linux}/**"
+dmg:
+  artifactName: ReelCut-${version}-mac-${arch}.dmg
+win:
+  target: nsis
+  icon: resources/icon.png
+  files:
+    - "!node_modules/ffprobe-static/bin/{darwin,linux}/**"
+    - "!node_modules/ffprobe-static/bin/win32/ia32/**"
+nsis:
+  artifactName: ReelCut-${version}-windows-x64-setup.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  shortcutName: ReelCut
+linux:
+  target: AppImage
+  icon: resources/icon.png
+  category: AudioVideo
+  files:
+    - "!node_modules/ffprobe-static/bin/{darwin,win32}/**"
+    - "!node_modules/ffprobe-static/bin/linux/ia32/**"
+appImage:
+  artifactName: ReelCut-${version}-linux-x86_64.AppImage
