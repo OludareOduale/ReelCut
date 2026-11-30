@@ -9,6 +9,7 @@
  * Clips whose media isn't ready yet play as a placeholder on a wall clock.
  */
 import { mediaUrl } from "@/core/media-url";
+import { activeOverlays } from "@/core/overlays";
 import { displayTime, reachedOut, shouldPreroll, timelineTimeOf } from "@/core/playback";
 import { outputSize } from "@/core/reframe";
 import { clipStartTimes, locate, timelineDuration } from "@/core/timeline";
@@ -119,7 +120,7 @@ export class PreviewEngine {
     return outputSize(this.cb.getState().project.aspect);
   }
 
-  private paint(clip: Clip | null, deck: Deck | null, placeholder?: string) {
+  private paint(t: number, clip: Clip | null, deck: Deck | null, placeholder?: string) {
     const { project } = this.cb.getState();
     const out = this.out();
     this.ctx.setTransform(this.canvas.width / out.w, 0, 0, this.canvas.height / out.h, 0, 0);
@@ -128,7 +129,8 @@ export class PreviewEngine {
       clip && v && v.readyState >= HAVE_CURRENT_DATA && v.videoWidth > 0
         ? { reframe: clip.reframe, frame: { image: v, width: v.videoWidth, height: v.videoHeight } }
         : null;
-    drawFrame(this.ctx, { out, background: project.background, video: frame, placeholder: frame ? undefined : placeholder });
+    const overlays = clip ? activeOverlays(project.overlays, t) : [];
+    drawFrame(this.ctx, { out, background: project.background, video: frame, placeholder: frame ? undefined : placeholder, overlays });
   }
 
   /** Placeholder text for a clip whose media can't be shown. */
@@ -184,19 +186,20 @@ export class PreviewEngine {
         const since = this.pendingSince;
         this.pendingFrame = null;
         const { project, media } = this.cb.getState();
-        const loc = locate(project.clips, displayTime(t, project.clips, project.fps));
+        const shown = displayTime(t, project.clips, project.fps);
+        const loc = locate(project.clips, shown);
         if (!loc) {
-          this.paint(null, null, project.clips.length ? undefined : "Drop videos to start");
+          this.paint(t, null, null, project.clips.length ? undefined : "Drop videos to start");
           continue;
         }
         const deck = this.decks[this.active];
         try {
           const ok = await this.prepareDeck(deck, loc.clip, loc.sourceSec);
           if (gen !== this.generation || this.playing) return;
-          this.paint(loc.clip, ok ? deck : null, this.placeholderFor(media[loc.clip.assetId]));
+          this.paint(shown, loc.clip, ok ? deck : null, this.placeholderFor(media[loc.clip.assetId]));
           this.stats.frameRenderMs = [...this.stats.frameRenderMs.slice(-49), performance.now() - since];
         } catch {
-          this.paint(loc.clip, null, "Can't play this clip");
+          this.paint(shown, loc.clip, null, "Can't play this clip");
         }
       }
     } finally {
@@ -301,7 +304,7 @@ export class PreviewEngine {
       const end = clipStartTimes(clips)[index] + clips[index].outSec - clips[index].inSec;
       if (t >= end) return void this.advance(index);
       this.cb.onTime(t);
-      this.paint(clips[index], null, this.placeholderFor(media[clips[index].assetId]));
+      this.paint(t, clips[index], null, this.placeholderFor(media[clips[index].assetId]));
       return;
     }
 
@@ -335,8 +338,9 @@ export class PreviewEngine {
       return;
     }
     const t = timelineTimeOf(clips, clip.id, vt);
-    if (t !== null) this.cb.onTime(t);
-    this.paint(clip, deck);
+    if (t === null) return;
+    this.cb.onTime(t);
+    this.paint(t, clip, deck);
   };
 
   /** Move from clip `index` to the next one (or stop at the end). */
@@ -367,7 +371,7 @@ export class PreviewEngine {
       current.clipId = null;
       this.active = 1 - this.active;
       this.cutStartedAt = performance.now();
-      this.paint(next, standby);
+      this.paint(clipStartTimes(clips)[index + 1], next, standby);
     } else if (runtime?.status !== "ready") {
       current.video.pause();
       this.wall = { clipId: next.id, startSec: clipStartTimes(clips)[index + 1], startedAt: performance.now() };

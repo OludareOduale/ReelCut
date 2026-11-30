@@ -50,6 +50,10 @@ Running Electron inside a headless Linux container (e.g. cloud sessions) as root
   - User seeks go through the store's `seek()` (bumps `seekVersion`); playback updates use `setPlayhead()`.
     Never call `seek()` from playback code, or the engine will restart itself every frame.
   - `window.__reelcutPreview` exposes the engine (with `stats.cutGapsMs` / `stats.frameRenderMs`) for e2e checks.
+- `src/render/text.ts` draws overlays (box → outline → fill) using `core/text-layout.ts`; `fonts.ts` waits for the
+  bundled fonts (`public/fonts`, declared in `globals.css`) before drawing. Keep font weights in sync with
+  `FONT_WEIGHT` in `core/text-layout.ts`.
+- `src/components/inspector/` — right-hand panel: project settings, clip framing/audio, text overlay styling.
 - `src/components/useShortcuts.ts` — global keyboard shortcuts (ignored while typing in inputs).
 - `src/store/editor.ts` — Zustand store: the `Project` inside an undo `History`, plus runtime media state and
   toasts kept OUTSIDE the history. All project edits go through `edit(fn, coalesceKey?)`.

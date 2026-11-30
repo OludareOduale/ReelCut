@@ -23,3 +23,29 @@ body {
   font-family: var(--font-sans);
   user-select: none;
 }
+
+/* Bundled overlay fonts (SIL OFL 1.1; licences in public/fonts). Weights match core/text-layout.ts. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/Montserrat-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/fonts/BebasNeue-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Merriweather";
+  src: url("/fonts/Merriweather-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}

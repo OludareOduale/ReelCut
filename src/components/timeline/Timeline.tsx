@@ -7,6 +7,7 @@ import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, fitZoom, zoomAround } from "@/core/time
 import { useEditor, useProject } from "@/store/editor";
 import { subscribe } from "./assets-cache";
 import { ClipBox } from "./ClipBox";
+import { OverlayBar } from "./OverlayBar";
 import { Playhead } from "./Playhead";
 import { drawTimeline } from "./draw";
 import { END_PADDING_PX, RULER_H, TEXT_H, TEXT_TOP, TIMELINE_H, VIDEO_H, VIDEO_TOP } from "./layout";
@@ -267,12 +268,15 @@ export function Timeline() {
             );
           })}
 
-          {/* Text track (overlays arrive in F8) */}
+          {/* Text track */}
           <div
-            className="absolute inset-x-0 border-y border-dashed border-border/60"
+            className="pointer-events-none absolute inset-x-0 border-y border-dashed border-border/60"
             style={{ top: TEXT_TOP, height: TEXT_H }}
             aria-label="Text track"
           />
+          {project.overlays.map((o) => (
+            <OverlayBar key={o.id} overlay={o} pxPerSec={pxPerSec} totalSec={total} />
+          ))}
 
           {clips.length === 0 && (
             <div className="absolute inset-x-4 flex items-center justify-center rounded border border-dashed border-border text-sm text-muted" style={{ top: RULER_H + 6, height: 76 }}>

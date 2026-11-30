@@ -7,6 +7,7 @@
 import { create } from "zustand";
 import { canRedo, canUndo, commit, createHistory, endCoalescing, redo, undo, type History } from "@/core/history";
 import { createId } from "@/core/id";
+import { createOverlay } from "@/core/overlays";
 import { createProject } from "@/core/project";
 import { clampToTimeline } from "@/core/playback";
 import { removeClip, split, timelineDuration } from "@/core/timeline";
@@ -53,6 +54,11 @@ interface EditorState {
   select: (selection: Selection) => void;
   /** Split the clip under the playhead. Returns false when there is nothing to split. */
   splitAtPlayhead: () => boolean;
+  /** Add a text overlay at the playhead and select it. */
+  addTextAtPlayhead: () => string | null;
+  /** Preview-only Instagram safe-area guide. */
+  showSafeArea: boolean;
+  setShowSafeArea: (show: boolean) => void;
   /** Delete the selected clip or overlay. */
   deleteSelection: () => boolean;
 }
@@ -82,6 +88,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   playing: false,
   seekVersion: 0,
   selection: null,
+  showSafeArea: false,
 
   edit: (update, coalesceKey) => set((s) => ({ history: commit(s.history, update(s.history.present), coalesceKey) })),
   endEdit: () => set((s) => ({ history: endCoalescing(s.history) })),
@@ -103,6 +110,17 @@ export const useEditor = create<EditorState>()((set, get) => ({
     })),
   setPlaying: (playing) => set({ playing }),
   select: (selection) => set({ selection }),
+  setShowSafeArea: (showSafeArea) => set({ showSafeArea }),
+
+  addTextAtPlayhead: () => {
+    const s = get();
+    const p = s.history.present;
+    const total = timelineDuration(p.clips);
+    if (total <= 0) return null;
+    const overlay = createOverlay(createId(), Math.min(s.playheadSec, Math.max(0, total - 0.1)), total);
+    set({ history: commit(s.history, { ...p, overlays: [...p.overlays, overlay] }), selection: { kind: "overlay", id: overlay.id } });
+    return overlay.id;
+  },
 
   splitAtPlayhead: () => {
     const s = get();
@@ -127,6 +145,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
     set({
       history: commit(s.history, next),
       selection: null,
+  showSafeArea: false,
       playheadSec: Math.min(s.playheadSec, total),
       seekVersion: s.seekVersion + 1,
     });

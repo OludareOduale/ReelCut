@@ -7,7 +7,7 @@ export function Toolbar() {
   const project = useProject();
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
-  const { undo, redo, splitAtPlayhead, deleteSelection } = useEditor.getState();
+  const { undo, redo, splitAtPlayhead, deleteSelection, addTextAtPlayhead } = useEditor.getState();
   const hasSelection = useEditor((s) => s.selection !== null);
   const hasClips = project.clips.length > 0;
 
@@ -32,6 +32,7 @@ export function Toolbar() {
       <div className="flex gap-1">
         <ToolbarButton label="Split" onClick={splitAtPlayhead} disabled={!hasClips} title="Split at playhead (S)" />
         <ToolbarButton label="Delete" onClick={deleteSelection} disabled={!hasSelection} title="Delete selected (Delete)" />
+        <ToolbarButton label="Add text" onClick={addTextAtPlayhead} disabled={!hasClips} title="Add text at playhead (T)" />
       </div>
       <div className="ml-auto flex gap-2">
         <ToolbarButton label="Import…" onClick={onImport} />

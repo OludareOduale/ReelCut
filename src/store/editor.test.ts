@@ -64,3 +64,23 @@ describe("editor store", () => {
     expect(useEditor.getState().history.present.name).toBe("Untitled project");
   });
 });
+
+describe("text overlays in the store", () => {
+  beforeEach(reset);
+
+  it("adds text at the playhead, selects it and deletes it", () => {
+    useEditor.getState().seek(13);
+    const id = useEditor.getState().addTextAtPlayhead();
+    const s = useEditor.getState();
+    expect(s.history.present.overlays).toHaveLength(1);
+    expect(s.history.present.overlays[0]).toMatchObject({ id, startSec: 13, endSec: 15 });
+    expect(s.selection).toEqual({ kind: "overlay", id });
+    expect(useEditor.getState().deleteSelection()).toBe(true);
+    expect(useEditor.getState().history.present.overlays).toHaveLength(0);
+  });
+
+  it("does not add text to an empty timeline", () => {
+    useEditor.setState({ history: createHistory(createProject()) });
+    expect(useEditor.getState().addTextAtPlayhead()).toBeNull();
+  });
+});

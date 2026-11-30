@@ -4,7 +4,8 @@
  * for smaller canvases.
  */
 import { computeDrawRect, coversFrame, type Size } from "@/core/reframe";
-import type { Project, Reframe } from "@/core/types";
+import type { Project, Reframe, TextOverlay } from "@/core/types";
+import { drawOverlay } from "./text";
 
 export interface FrameSource {
   image: CanvasImageSource;
@@ -19,6 +20,8 @@ export interface FrameInput {
   video: { reframe: Reframe; frame: FrameSource } | null;
   /** Shown centred when there is no frame yet (e.g. "Converting…"). */
   placeholder?: string;
+  /** Text overlays visible at this time, in draw order. */
+  overlays?: readonly TextOverlay[];
 }
 
 /** Downscale factor for the blurred background: blur a tiny copy, then upscale it. */
@@ -81,4 +84,6 @@ export function drawFrame(ctx: Ctx2D, input: FrameInput): void {
     ctx.textBaseline = "middle";
     ctx.fillText(input.placeholder, out.w / 2, out.h / 2);
   }
+
+  for (const overlay of input.overlays ?? []) drawOverlay(ctx, overlay, out);
 }

@@ -55,6 +55,11 @@ export function useShortcuts(): void {
           e.preventDefault();
           s.deleteSelection();
           break;
+        case "t":
+        case "T":
+          e.preventDefault();
+          s.addTextAtPlayhead();
+          break;
         case "Escape":
           s.select(null);
           break;
