@@ -1,6 +1,7 @@
 "use client";
 
 import { clampReframe, defaultReframe, fillZoom, MAX_ZOOM_OVER_FILL, outputSize } from "@/core/reframe";
+import { MAX_VOLUME, formatVolume } from "@/core/audio";
 import { formatTimecode } from "@/core/time";
 import { clipDuration, updateClip } from "@/core/timeline";
 import type { Clip, MediaAsset, Reframe } from "@/core/types";
@@ -39,6 +40,39 @@ export function ClipPanel({ clip, asset }: { clip: Clip; asset: MediaAsset }) {
             {asset.width}×{asset.height} · {Math.round(asset.fps * 100) / 100} fps
           </span>
         </Row>
+      </Section>
+      <Section title="Audio">
+        {asset.hasAudio ? (
+          <>
+            <Row label="Volume">
+              <Slider
+                label="Volume"
+                min={0}
+                max={MAX_VOLUME}
+                step={0.01}
+                value={clip.volume}
+                onChange={(volume) => edit((p) => ({ ...p, clips: updateClip(p.clips, clip.id, { volume }) }), `volume:${clip.id}`)}
+                onCommit={endEdit}
+                display={`${Math.round(clip.volume * 100)}%`}
+              />
+            </Row>
+            <Row label="Mute">
+              <input
+                type="checkbox"
+                className="accent-accent"
+                checked={clip.muted}
+                aria-label="Mute clip"
+                onChange={(e) => edit((p) => ({ ...p, clips: updateClip(p.clips, clip.id, { muted: e.target.checked }) }))}
+              />
+              <span className="text-muted">{formatVolume(clip)}</span>
+            </Row>
+            <div className="pl-[92px]">
+              <SmallButton onClick={() => edit((p) => ({ ...p, clips: updateClip(p.clips, clip.id, { volume: 1, muted: false }) }))}>Reset to 100%</SmallButton>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-muted">This clip has no audio.</p>
+        )}
       </Section>
       <Section title="Framing">
         <Row label="Zoom">

@@ -133,6 +133,11 @@ export function ClipBox({
         <div className="absolute left-0 top-0 flex max-w-full items-center gap-1.5 rounded-br bg-black/65 px-1.5 py-0.5 text-[10px] leading-tight">
           <span className="truncate font-medium">{asset.name}</span>
           <span className="shrink-0 font-mono text-muted">{formatTimecode(clipDuration(clip), fps)}</span>
+          {(clip.muted || clip.volume !== 1) && (
+            <span className="shrink-0 rounded bg-white/15 px-1 text-[9px]" data-testid="clip-volume-badge">
+              {clip.muted ? "🔇 Muted" : `🔊 ${Math.round(clip.volume * 100)}%`}
+            </span>
+          )}
         </div>
       )}
 

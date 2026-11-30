@@ -9,6 +9,7 @@
  * Clips whose media isn't ready yet play as a placeholder on a wall clock.
  */
 import { mediaUrl } from "@/core/media-url";
+import { CUT_FADE_SEC, clipGain } from "@/core/audio";
 import { activeOverlays } from "@/core/overlays";
 import { displayTime, reachedOut, shouldPreroll, timelineTimeOf } from "@/core/playback";
 import { outputSize } from "@/core/reframe";
@@ -33,6 +34,8 @@ interface Deck {
   video: HTMLVideoElement;
   editPath: string | null;
   gain: GainNode | null;
+  /** Last gain target scheduled on `gain` (avoids rescheduling every frame). */
+  targetGain: number;
   /** Clip this deck is prepared for (standby) or playing (active). */
   clipId: string | null;
 }
@@ -97,7 +100,7 @@ export class PreviewEngine {
     video.crossOrigin = "anonymous"; // media:// sends CORS headers; keeps the canvas untainted
     video.preload = "auto";
     video.playsInline = true;
-    return { video, editPath: null, gain: null, clipId: null };
+    return { video, editPath: null, gain: null, targetGain: -1, clipId: null };
   }
 
   destroy(): void {
@@ -222,8 +225,23 @@ export class PreviewEngine {
     }
   }
 
+  /** Follow volume/mute changes smoothly (10 ms time constant). */
   private applyGain(deck: Deck, clip: Clip) {
-    if (deck.gain) deck.gain.gain.value = clip.muted ? 0 : clip.volume;
+    const target = clipGain(clip);
+    if (!deck.gain || !this.audio || deck.targetGain === target) return;
+    deck.gain.gain.setTargetAtTime(target, this.audio.currentTime, CUT_FADE_SEC);
+    deck.targetGain = target;
+  }
+
+  /** Short linear ramp, used at cuts so there is no click. */
+  private rampGain(deck: Deck, to: number) {
+    if (!deck.gain || !this.audio) return;
+    const now = this.audio.currentTime;
+    const g = deck.gain.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(to, now + CUT_FADE_SEC);
+    deck.targetGain = to;
   }
 
   async play(): Promise<void> {
@@ -282,7 +300,8 @@ export class PreviewEngine {
     }
     if (gen !== this.generation || !this.playing) return;
     if (ok) {
-      this.applyGain(deck, loc.clip);
+      if (deck.gain) deck.gain.gain.value = 0;
+      this.rampGain(deck, clipGain(loc.clip));
       await deck.video.play().catch(() => undefined);
     } else {
       this.wall = { clipId: loc.clip.id, startSec: t, startedAt: performance.now() };
@@ -365,9 +384,15 @@ export class PreviewEngine {
 
     if (standbyReady) {
       this.wall = null;
-      this.applyGain(standby, next);
+      // Crossfade over 10 ms: fade the outgoing deck out (then pause it) and the incoming deck in.
+      if (standby.gain) standby.gain.gain.value = 0;
+      this.rampGain(standby, clipGain(next));
       void standby.video.play().catch(() => undefined);
-      current.video.pause();
+      this.rampGain(current, 0);
+      const outgoing = current.video;
+      setTimeout(() => {
+        if (this.decks[this.active].video !== outgoing) outgoing.pause();
+      }, CUT_FADE_SEC * 1000 + 5);
       current.clipId = null;
       this.active = 1 - this.active;
       this.cutStartedAt = performance.now();

@@ -7,6 +7,7 @@ import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, fitZoom, zoomAround } from "@/core/time
 import { useEditor, useProject } from "@/store/editor";
 import { subscribe } from "./assets-cache";
 import { ClipBox } from "./ClipBox";
+import { isTyping } from "../useShortcuts";
 import { OverlayBar } from "./OverlayBar";
 import { Playhead } from "./Playhead";
 import { drawTimeline } from "./draw";
@@ -134,8 +135,7 @@ export function Timeline() {
   // +/- keys zoom (ignored while typing in a field).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (isTyping(e.target)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "+" || e.key === "=") zoomBy(1.25);
       else if (e.key === "-" || e.key === "_") zoomBy(0.8);

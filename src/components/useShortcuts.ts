@@ -6,9 +6,14 @@ import { timelineDuration } from "@/core/timeline";
 import { useEditor } from "@/store/editor";
 import { getPreviewEngine } from "./Preview";
 
-function isTyping(target: EventTarget | null): boolean {
+const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "color", "button", "submit", "reset", "file"]);
+
+/** True when keys should go to a text field instead of triggering shortcuts. */
+export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
-  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+  return el.tagName === "INPUT" && !NON_TEXT_INPUTS.has((el as HTMLInputElement).type);
 }
 
 /** Global keyboard shortcuts (see SPEC.md §7). */
@@ -39,6 +44,8 @@ export function useShortcuts(): void {
           break;
         case "ArrowLeft":
         case "ArrowRight": {
+          // A focused slider uses the arrow keys itself.
+          if ((e.target as HTMLInputElement | null)?.type === "range") break;
           e.preventDefault();
           const dir = e.key === "ArrowLeft" ? -1 : 1;
           const frames = e.shiftKey ? project.fps : 1;
