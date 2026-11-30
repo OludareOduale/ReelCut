@@ -25,6 +25,13 @@ export function useShortcuts(): void {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && !e.altKey) {
+        // In the desktop app the application menu owns Undo (Cmd/Ctrl+Z) and Redo (Shift+Cmd+Z on
+        // macOS, Ctrl+Y elsewhere); see electron/menu.ts. Handle only the combinations it doesn't claim.
+        if (window.reelcut) {
+          const mac = window.reelcut.platform === "darwin";
+          const claimed = key === "z" ? mac || !e.shiftKey : key === "y" && !mac;
+          if (claimed || ["n", "o", "s", "i", "e"].includes(key)) return;
+        }
         if (key === "z" && !e.shiftKey) {
           e.preventDefault();
           s.undo();

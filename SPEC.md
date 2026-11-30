@@ -278,6 +278,8 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 - A recent-projects list (last 10) on the start screen.
 - Missing media on open shows a **Relink…** prompt per missing file.
 - Window title shows the project name and an unsaved-changes indicator, and closing with unsaved changes asks for confirmation.
+- File/Edit/View menus: editor commands (New, Open, Save, Save As, Import, Export, Undo, Redo) are sent from the native menu to the editor, so shortcuts work on both platforms. Undo/Redo edit the text when a text field is focused.
+- Autosaves of saved projects live next to the file (`<name>.reelcut.autosave`); unsaved projects autosave to the app data folder. Saving deletes the autosave.
 - **AC:** A saved project closes, reopens and looks identical. Moving a source file triggers relink. Killing the app mid-edit can be recovered.
 - Commit: `feat(project): save/open project files, autosave and recovery`
 

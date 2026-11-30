@@ -1,7 +1,8 @@
 "use client";
 
-import { importPaths } from "@/lib/import-media";
-import { useCanRedo, useCanUndo, useEditor, useProject } from "@/store/editor";
+import { saveProject } from "@/lib/project-files";
+import { useCanRedo, useCanUndo, useEditor, useIsDirty, useProject } from "@/store/editor";
+import { exportHooks, runImportDialog } from "./useProjectLifecycle";
 
 export function Toolbar() {
   const project = useProject();
@@ -11,20 +12,15 @@ export function Toolbar() {
   const hasSelection = useEditor((s) => s.selection !== null);
   const hasClips = project.clips.length > 0;
 
-  const onImport = async () => {
-    const api = window.reelcut;
-    if (!api) {
-      useEditor.getState().pushToast("error", "Importing needs the desktop app. Run `npm run electron:dev`.");
-      return;
-    }
-    const paths = await api.openMediaDialog();
-    if (paths.length) await importPaths(paths);
-  };
+  const dirty = useIsDirty();
 
   return (
     <header className="col-span-2 flex items-center gap-3 border-b border-border bg-panel px-4">
       <span className="font-semibold tracking-tight">ReelCut</span>
-      <span className="text-sm text-muted">{project.name}</span>
+      <span className="text-sm text-muted" data-testid="project-name">
+        {project.name}
+        {dirty && <span title="Unsaved changes"> •</span>}
+      </span>
       <div className="ml-4 flex gap-1">
         <ToolbarButton label="Undo" onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" />
         <ToolbarButton label="Redo" onClick={redo} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" />
@@ -35,8 +31,9 @@ export function Toolbar() {
         <ToolbarButton label="Add text" onClick={addTextAtPlayhead} disabled={!hasClips} title="Add text at playhead (T)" />
       </div>
       <div className="ml-auto flex gap-2">
-        <ToolbarButton label="Import…" onClick={onImport} />
-        <ToolbarButton label="Export…" primary disabled />
+        <ToolbarButton label="Save" onClick={() => void saveProject(false)} title="Save project (Ctrl/Cmd+S)" />
+        <ToolbarButton label="Import…" onClick={() => void runImportDialog()} title="Import videos (Ctrl/Cmd+I)" />
+        <ToolbarButton label="Export…" primary disabled={!hasClips} onClick={() => exportHooks.open?.()} title="Export MP4 (Ctrl/Cmd+E)" />
       </div>
     </header>
   );

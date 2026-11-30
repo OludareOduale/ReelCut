@@ -84,3 +84,35 @@ describe("text overlays in the store", () => {
     expect(useEditor.getState().addTextAtPlayhead()).toBeNull();
   });
 });
+
+describe("dirty tracking", () => {
+  beforeEach(reset);
+
+  it("is clean after load, dirty after an edit and clean again after undo", () => {
+    const p = createProject("Sermon");
+    useEditor.getState().loadProject(p, "/x/Sermon.reelcut", true);
+    const dirty = () => useEditor.getState().history.present !== useEditor.getState().savedProject;
+    expect(dirty()).toBe(false);
+    useEditor.getState().edit((pr) => ({ ...pr, fps: 60 }));
+    expect(dirty()).toBe(true);
+    useEditor.getState().undo();
+    expect(dirty()).toBe(false);
+  });
+
+  it("markSaved replaces the present without an undo step", () => {
+    useEditor.getState().edit((pr) => ({ ...pr, fps: 60 }));
+    const pastLen = useEditor.getState().history.past.length;
+    const renamed = { ...useEditor.getState().history.present, name: "Saved" };
+    useEditor.getState().markSaved("/x/Saved.reelcut", renamed);
+    const s = useEditor.getState();
+    expect(s.history.present).toBe(renamed);
+    expect(s.history.past).toHaveLength(pastLen);
+    expect(s.projectPath).toBe("/x/Saved.reelcut");
+    expect(s.savedProject).toBe(renamed);
+  });
+
+  it("a recovered (unclean) load starts dirty", () => {
+    useEditor.getState().loadProject(createProject(), null, false);
+    expect(useEditor.getState().history.present !== useEditor.getState().savedProject).toBe(true);
+  });
+});

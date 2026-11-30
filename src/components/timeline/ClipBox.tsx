@@ -7,6 +7,7 @@ import { formatTimecode } from "@/core/time";
 import { clipDuration, clipStartTimes, trimEnd, trimStart } from "@/core/timeline";
 import type { Clip, MediaAsset, MediaRuntime } from "@/core/types";
 import { cancelPrepare, retryPrepare } from "@/lib/import-media";
+import { MISSING_MEDIA, relinkAsset } from "@/lib/project-files";
 import { useEditor } from "@/store/editor";
 import { VIDEO_H, VIDEO_TOP } from "./layout";
 
@@ -129,6 +130,7 @@ export function ClipBox({
           {tip.text}
         </div>
       )}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[3px]">
       {width > 40 && (
         <div className="absolute left-0 top-0 flex max-w-full items-center gap-1.5 rounded-br bg-black/65 px-1.5 py-0.5 text-[10px] leading-tight">
           <span className="truncate font-medium">{asset.name}</span>
@@ -142,7 +144,7 @@ export function ClipBox({
       )}
 
       {status === "converting" && (
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/70 px-1.5 py-1 text-[10px]">
+        <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/70 px-1.5 py-1 text-[10px]">
           <span className="text-muted" title={runtime?.reasons?.join(", ")}>
             Converting
           </span>
@@ -161,17 +163,23 @@ export function ClipBox({
       )}
 
       {status === "error" && (
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-red-950/90 px-1.5 py-1 text-[10px]">
+        <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-2 bg-red-950/90 px-1.5 py-1 text-[10px]">
           <span className="truncate text-red-300" title={runtime?.error}>
             {runtime?.error ?? "Error"}
           </span>
-          <button
-            type="button"
-            className="ml-auto shrink-0 text-muted hover:text-fg"
-            onClick={() => retryPrepare(asset.id, asset.originalPath)}
-          >
-            Retry
-          </button>
+          {runtime?.error === MISSING_MEDIA ? (
+            <button type="button" className="ml-auto shrink-0 font-medium text-white hover:underline" onClick={() => void relinkAsset(asset.id)}>
+              Relink…
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="ml-auto shrink-0 text-muted hover:text-fg"
+              onClick={() => retryPrepare(asset.id, asset.originalPath)}
+            >
+              Retry
+            </button>
+          )}
           <button
             type="button"
             className="shrink-0 text-muted hover:text-fg"
@@ -181,6 +189,7 @@ export function ClipBox({
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 }

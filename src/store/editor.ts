@@ -56,6 +56,14 @@ interface EditorState {
   splitAtPlayhead: () => boolean;
   /** Add a text overlay at the playhead and select it. */
   addTextAtPlayhead: () => string | null;
+  /** Where the project is saved (null = never saved). */
+  projectPath: string | null;
+  /** The project as last saved/opened; the project is dirty when `history.present` differs. */
+  savedProject: Project | null;
+  /** Replace everything with a loaded/new project (clears history, media state, selection). */
+  loadProject: (project: Project, path: string | null, clean: boolean) => void;
+  /** Record a successful save; `project` replaces the present state without an undo step. */
+  markSaved: (path: string, project: Project) => void;
   /** Preview-only Instagram safe-area guide. */
   showSafeArea: boolean;
   setShowSafeArea: (show: boolean) => void;
@@ -79,8 +87,10 @@ function afterHistoryChange(s: EditorState, history: History<Project>): Partial<
   };
 }
 
+const initialProject = createProject();
+
 export const useEditor = create<EditorState>()((set, get) => ({
-  history: createHistory(createProject()),
+  history: createHistory(initialProject),
   media: {},
   toasts: [],
   pxPerSec: DEFAULT_PX_PER_SEC,
@@ -89,6 +99,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
   seekVersion: 0,
   selection: null,
   showSafeArea: false,
+  projectPath: null,
+  savedProject: initialProject,
 
   edit: (update, coalesceKey) => set((s) => ({ history: commit(s.history, update(s.history.present), coalesceKey) })),
   endEdit: () => set((s) => ({ history: endCoalescing(s.history) })),
@@ -111,6 +123,20 @@ export const useEditor = create<EditorState>()((set, get) => ({
   setPlaying: (playing) => set({ playing }),
   select: (selection) => set({ selection }),
   setShowSafeArea: (showSafeArea) => set({ showSafeArea }),
+
+  loadProject: (project, path, clean) =>
+    set((s) => ({
+      history: createHistory(project),
+      media: {},
+      selection: null,
+      playheadSec: 0,
+      seekVersion: s.seekVersion + 1,
+      playing: false,
+      projectPath: path,
+      savedProject: clean ? project : null,
+    })),
+  markSaved: (path, project) =>
+    set((s) => ({ history: { ...s.history, present: project }, projectPath: path, savedProject: project })),
 
   addTextAtPlayhead: () => {
     const s = get();
@@ -146,6 +172,8 @@ export const useEditor = create<EditorState>()((set, get) => ({
       history: commit(s.history, next),
       selection: null,
   showSafeArea: false,
+  projectPath: null,
+  savedProject: initialProject,
       playheadSec: Math.min(s.playheadSec, total),
       seekVersion: s.seekVersion + 1,
     });
@@ -154,5 +182,6 @@ export const useEditor = create<EditorState>()((set, get) => ({
 }));
 
 export const useProject = () => useEditor((s) => s.history.present);
+export const useIsDirty = () => useEditor((s) => s.history.present !== s.savedProject);
 export const useCanUndo = () => useEditor((s) => canUndo(s.history));
 export const useCanRedo = () => useEditor((s) => canRedo(s.history));

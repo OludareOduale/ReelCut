@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { AnalyzeResult, PrepareResult, ProbeResult } from "../src/core/ipc-types";
+import type { RecentProject } from "../src/core/recents";
+import type { MenuCommand } from "./menu";
+import type { OpenResult, SaveResult } from "./project";
 
 /**
  * The only bridge between the sandboxed renderer and Node/Electron.
@@ -26,6 +29,34 @@ const api = {
   analyzeMedia: (editPath: string): Promise<AnalyzeResult> => ipcRenderer.invoke("media:analyze", editPath),
 
   cancelPrepare: (jobId: string): Promise<void> => ipcRenderer.invoke("media:cancel", jobId),
+
+  // ---- projects
+  saveProject: (opts: { path: string | null; json: string; name: string; saveAs?: boolean }): Promise<SaveResult> =>
+    ipcRenderer.invoke("project:save", opts),
+  openProject: (path?: string): Promise<OpenResult> => ipcRenderer.invoke("project:open", path),
+  recentProjects: (): Promise<(RecentProject & { exists: boolean })[]> => ipcRenderer.invoke("project:recents"),
+  autosave: (projectPath: string | null, json: string): Promise<boolean> => ipcRenderer.invoke("project:autosave", projectPath, json),
+  findAutosave: (projectPath: string | null): Promise<{ json: string; savedAt: number } | null> =>
+    ipcRenderer.invoke("project:findAutosave", projectPath),
+  clearAutosave: (projectPath: string | null): Promise<void> => ipcRenderer.invoke("project:clearAutosave", projectPath),
+  filesExist: (paths: string[]): Promise<boolean[]> => ipcRenderer.invoke("fs:exists", paths),
+  chooseRelinkFile: (name: string): Promise<string | null> => ipcRenderer.invoke("dialog:relink", name),
+  /** 0 = save, 1 = discard, 2 = cancel */
+  askUnsavedChanges: (name: string): Promise<number> => ipcRenderer.invoke("dialog:unsavedChanges", name),
+  /** 0 = recover, 1 = discard */
+  askRecover: (savedAt: number): Promise<number> => ipcRenderer.invoke("dialog:recover", savedAt),
+  setDirty: (dirty: boolean): void => ipcRenderer.send("app:setDirty", dirty),
+  closeNow: (): void => ipcRenderer.send("app:closeNow"),
+  onCloseRequested: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("app:closeRequested", listener);
+    return () => ipcRenderer.removeListener("app:closeRequested", listener);
+  },
+  onMenuCommand: (callback: (command: MenuCommand) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, command: MenuCommand) => callback(command);
+    ipcRenderer.on("menu:command", listener);
+    return () => ipcRenderer.removeListener("menu:command", listener);
+  },
 
   /** Subscribe to conversion progress (0..1). Returns an unsubscribe function. */
   onPrepareProgress: (callback: (jobId: string, fraction: number) => void): (() => void) => {

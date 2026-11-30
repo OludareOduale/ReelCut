@@ -67,6 +67,13 @@ export async function importPaths(paths: string[]): Promise<void> {
   }
 }
 
+/** Make an asset playable (edit copy if needed), then load its timeline thumbnails/waveform. */
+export async function prepareAsset(assetId: string, filePath: string): Promise<void> {
+  ensureProgressListener();
+  useEditor.getState().setMedia(assetId, { status: "converting", progress: 0, error: undefined });
+  await prepare(assetId, filePath);
+}
+
 async function prepare(assetId: string, filePath: string): Promise<void> {
   const api = window.reelcut;
   if (!api) return;

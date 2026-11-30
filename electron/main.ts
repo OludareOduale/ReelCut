@@ -1,6 +1,8 @@
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
 import path from "node:path";
 import { registerIpc } from "./ipc";
+import { buildMenu } from "./menu";
+import { registerProjectIpc } from "./project";
 import { handleAppProtocol, handleMediaProtocol, registerSchemes } from "./protocols";
 
 /** Dev server URL, set by scripts/dev.mjs. Unset in production. */
@@ -8,6 +10,15 @@ const DEV_URL = process.env.ELECTRON_DEV_URL;
 const APP_ORIGIN = "app://reelcut";
 
 registerSchemes();
+
+/** Windows whose renderer reports unsaved changes. */
+const dirtyWindows = new Set<number>();
+const closeHandlers = new Map<number, () => void>();
+ipcMain.on("app:setDirty", (e, dirty: boolean) => {
+  if (dirty) dirtyWindows.add(e.sender.id);
+  else dirtyWindows.delete(e.sender.id);
+});
+ipcMain.on("app:closeNow", (e) => closeHandlers.get(e.sender.id)?.());
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -28,6 +39,20 @@ function createWindow(): void {
 
   win.once("ready-to-show", () => win.show());
 
+  // Closing with unsaved changes: let the renderer ask (it may need to save first).
+  let closeConfirmed = false;
+  win.on("close", (event) => {
+    if (closeConfirmed || !dirtyWindows.has(win.webContents.id)) return;
+    event.preventDefault();
+    win.webContents.send("app:closeRequested");
+  });
+  const id = win.webContents.id;
+  win.on("closed", () => dirtyWindows.delete(id));
+  closeHandlers.set(id, () => {
+    closeConfirmed = true;
+    win.close();
+  });
+
   // Never navigate away from the app; open external links in the OS browser.
   const allowedOrigin = DEV_URL ? new URL(DEV_URL).origin : APP_ORIGIN;
   win.webContents.on("will-navigate", (event, url) => {
@@ -46,6 +71,8 @@ app.whenReady().then(() => {
   if (!DEV_URL) handleAppProtocol(path.join(app.getAppPath(), "out"));
   handleMediaProtocol();
   registerIpc();
+  registerProjectIpc();
+  buildMenu(Boolean(DEV_URL));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
