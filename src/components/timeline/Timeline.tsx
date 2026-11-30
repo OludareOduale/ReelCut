@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { clipDuration, clipStartTimes, timelineDuration } from "@/core/timeline";
+import { insertionMarkerSec, reorderTarget } from "@/core/edit-gestures";
+import { clipDuration, clipStartTimes, reorder, timelineDuration } from "@/core/timeline";
 import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, fitZoom, zoomAround } from "@/core/timeline-view";
 import { useEditor, useProject } from "@/store/editor";
 import { subscribe } from "./assets-cache";
 import { ClipBox } from "./ClipBox";
 import { Playhead } from "./Playhead";
 import { drawTimeline } from "./draw";
-import { END_PADDING_PX, RULER_H, TEXT_H, TEXT_TOP, TIMELINE_H } from "./layout";
+import { END_PADDING_PX, RULER_H, TEXT_H, TEXT_TOP, TIMELINE_H, VIDEO_H, VIDEO_TOP } from "./layout";
 
 export function Timeline() {
   const project = useProject();
@@ -150,10 +151,44 @@ export function Timeline() {
     seek(x / pxPerSec);
   };
 
+  // Drag-to-reorder: press on a clip body, move > 4 px, drop on the insertion marker.
+  const [reorderDrag, setReorderDrag] = useState<{ fromIndex: number; toIndex: number; ghostX: number; width: number } | null>(null);
   const onClipPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>, clip: { id: string }) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    useEditor.getState().select({ kind: "clip", id: clip.id });
+    const state = useEditor.getState();
+    state.select({ kind: "clip", id: clip.id });
+    const scroller = scrollerRef.current;
+    const clipsNow = state.history.present.clips;
+    const fromIndex = clipsNow.findIndex((c) => c.id === clip.id);
+    if (!scroller || fromIndex < 0) return;
+    const startX = e.clientX;
+    const pps = state.pxPerSec;
+    const clipStartPx = clipStartTimes(clipsNow)[fromIndex] * pps;
+    const width = clipDuration(clipsNow[fromIndex]) * pps;
+    const grabOffset = e.clientX - scroller.getBoundingClientRect().left + scroller.scrollLeft - clipStartPx;
+    let dragging = false;
+    let toIndex = fromIndex;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging && Math.abs(ev.clientX - startX) < 4) return;
+      dragging = true;
+      const x = ev.clientX - scroller.getBoundingClientRect().left + scroller.scrollLeft;
+      toIndex = reorderTarget(clipsNow, fromIndex, x / pps);
+      setReorderDrag({ fromIndex, toIndex, ghostX: x - grabOffset, width });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setReorderDrag(null);
+      if (dragging && toIndex !== fromIndex) {
+        useEditor.getState().edit((p) => ({ ...p, clips: reorder(p.clips, fromIndex, toIndex) }));
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }, []);
 
   // Log-scale slider position 0..1000 <-> px/sec.
@@ -243,6 +278,25 @@ export function Timeline() {
             <div className="absolute inset-x-4 flex items-center justify-center rounded border border-dashed border-border text-sm text-muted" style={{ top: RULER_H + 6, height: 76 }}>
               Drop videos here or click Import…
             </div>
+          )}
+
+          {reorderDrag && (
+            <>
+              {/* Dim the clip being moved, show where it will land and a ghost under the pointer. */}
+              <div
+                className="pointer-events-none absolute z-20 bg-black/50"
+                style={{ left: starts[reorderDrag.fromIndex] * pxPerSec, width: reorderDrag.width, top: VIDEO_TOP, height: VIDEO_H }}
+              />
+              <div
+                className="pointer-events-none absolute z-30 w-1 -translate-x-1/2 rounded bg-white"
+                style={{ left: insertionMarkerSec(clips, reorderDrag.fromIndex, reorderDrag.toIndex) * pxPerSec, top: VIDEO_TOP - 4, height: VIDEO_H + 8 }}
+                data-testid="insertion-marker"
+              />
+              <div
+                className="pointer-events-none absolute z-30 rounded-[3px] border-2 border-white bg-accent/40 shadow-xl"
+                style={{ left: reorderDrag.ghostX, width: reorderDrag.width, top: VIDEO_TOP + 6, height: VIDEO_H - 12 }}
+              />
+            </>
           )}
 
           <Playhead scrollerRef={scrollerRef} />

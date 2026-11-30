@@ -243,7 +243,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 - Commit: `feat(edit): trim handles, split at playhead, delete, undo/redo`
 
 ### F6. Drag to reorder
-- Drag a clip block to a new position. A ghost and an insertion marker show the target, and other clips animate aside. The gapless timeline re-flows.
+- Drag a clip block to a new position (after moving more than 4 px; a smaller movement is a click/select). The original is dimmed, a ghost follows the pointer and a white insertion marker shows where it will land (decided by the other clips' midpoints). Dropping re-flows the gapless timeline in one undo step.
 - **AC:** Reorder works with any number of clips, is undoable, and keeps the playhead at the same timeline time.
 - Commit: `feat(edit): drag to reorder clips`
 
