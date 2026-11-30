@@ -19,7 +19,8 @@
   },
   "include": [
     "electron/**/*.ts",
-    "src/core/**/*.ts"
+    "src/core/**/*.ts",
+    "src/types/ffprobe-static.d.ts"
   ],
   "exclude": [
     "src/core/**/*.test.ts",

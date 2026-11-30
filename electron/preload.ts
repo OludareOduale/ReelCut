@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { AnalyzeResult, PrepareResult, ProbeResult } from "../src/core/ipc-types";
 import type { RecentProject } from "../src/core/recents";
 import type { MenuCommand } from "./menu";
+import type { FinishResult } from "./export";
 import type { OpenResult, SaveResult } from "./project";
 
 /**
@@ -29,6 +30,24 @@ const api = {
   analyzeMedia: (editPath: string): Promise<AnalyzeResult> => ipcRenderer.invoke("media:analyze", editPath),
 
   cancelPrepare: (jobId: string): Promise<void> => ipcRenderer.invoke("media:cancel", jobId),
+
+  // ---- export
+  chooseExportPath: (defaultName: string): Promise<string | null> => ipcRenderer.invoke("export:chooseOutput", defaultName),
+  beginExport: (): Promise<string> => ipcRenderer.invoke("export:begin"),
+  writeExportChunk: (id: string, position: number, data: Uint8Array): Promise<void> =>
+    ipcRenderer.invoke("export:write", id, position, data),
+  finishExport: (
+    id: string,
+    plan: { outputPath: string; mediaInputs: string[]; audioFilter: string; durationSec: number },
+  ): Promise<FinishResult> => ipcRenderer.invoke("export:finish", id, plan),
+  abortExport: (id: string): Promise<void> => ipcRenderer.invoke("export:abort", id),
+  onMuxProgress: (callback: (id: string, fraction: number) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, id: string, fraction: number) => callback(id, fraction);
+    ipcRenderer.on("export:muxProgress", listener);
+    return () => ipcRenderer.removeListener("export:muxProgress", listener);
+  },
+  showInFolder: (p: string): Promise<void> => ipcRenderer.invoke("shell:showItem", p),
+  openFile: (p: string): Promise<void> => ipcRenderer.invoke("shell:openPath", p),
 
   // ---- projects
   saveProject: (opts: { path: string | null; json: string; name: string; saveAs?: boolean }): Promise<SaveResult> =>

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "dist-electron/**",
     "release/**",
     "coverage/**",
+    "e2e/**",
+    "scripts/**/*.cjs",
     "next-env.d.ts",
   ]),
 ]);

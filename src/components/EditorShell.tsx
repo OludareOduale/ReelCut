@@ -1,6 +1,7 @@
 "use client";
 
 import { DropOverlay } from "./DropOverlay";
+import { ExportDialog } from "./ExportDialog";
 import { Inspector } from "./inspector/Inspector";
 import { Preview } from "./Preview";
 import { Toasts } from "./Toasts";
@@ -34,6 +35,7 @@ export function EditorShell() {
       </section>
 
       <DropOverlay />
+      <ExportDialog />
       <Toasts />
     </div>
   );

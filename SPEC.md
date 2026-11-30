@@ -288,8 +288,9 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 - Pipeline (Web Worker where possible):
   1. For each clip, demux and decode its edit file with **Mediabunny** (WebCodecs `VideoDecoder`), reading only `[inSec, outSec)`.
   2. For each output frame at the project fps: `drawFrame()` on an `OffscreenCanvas` at the output size, giving a `VideoFrame`, which goes to `VideoEncoder` (`avc1.640028`, hardware preferred, the bitrate above, keyframe every 2 s).
-  3. Audio: decode each clip's audio, apply volume/mute and cut fades, resample to 48 kHz stereo, then `AudioEncoder` (AAC-LC 192 kbps).
-  4. Mux to MP4 (fast-start) with Mediabunny. Chunks stream over IPC to the main process, which writes them to disk.
+  3. Mux the video to MP4 with Mediabunny. Chunks stream over IPC to the main process, which writes them at their byte offsets.
+  4. Audio + final file: one native ffmpeg pass copies the video, mixes the audio (per clip: trim, resample to 48 kHz stereo, volume/mute, 10 ms cut fades; muted/silent clips become generated silence; built by `core/export-plan.ts`), encodes AAC-LC 192 kbps and writes a fast-start MP4.
+  - *Why ffmpeg for audio:* Chromium's WebCodecs cannot encode AAC on Linux (verified) and support varies by OS, so audio is mixed natively for identical results everywhere.
 - Back-pressure: pause decoding when the encoder queue holds more than 8 frames.
 - Text overlays are drawn per frame from `activeOverlays`.
 - On failure, partial files are deleted and a readable error is shown. If hardware encoding isn't available, it falls back to software (`prefer-software`) and warns that export will be slower.
@@ -301,6 +302,8 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 - electron-builder configs for **Windows (NSIS .exe)** and **macOS (.dmg, universal or arm64 + x64)**, with ffmpeg/ffprobe binaries bundled per platform (`asarUnpack`).
 - A GitHub Actions workflow that builds both installers on `windows-latest` and `macos-latest` and attaches them as artifacts. macOS builds can't be produced in the Linux dev container.
 - Builds are unsigned for now, and the README documents the macOS Gatekeeper workaround.
+- Also: Mac Intel (x64) DMG via a second macOS job that fetches the x64 ffmpeg binary; a Linux AppImage target exists for local packaging checks.
+- `next`, `react`, `zustand` and `mediabunny` are build-time devDependencies (bundled into `out/`), so installers only carry Electron, the UI bundle and the ffmpeg/ffprobe binaries for their OS/arch.
 - Commit: `build: electron-builder packaging for Windows and macOS`
 
 ## 7. Keyboard shortcuts
@@ -336,6 +339,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 | `electron` | The desktop shell. |
 | `electron-builder` | Windows/macOS installers (F12 only). |
 | `vitest` (+ `@vitest/coverage-v8`) | Fast TS-native unit tests for the pure core. |
+| `playwright-core` | Drives the real Electron app for the end-to-end smoke test (`npm run test:e2e`); downloads no browsers. |
 | `eslint` + `eslint-config-next` | Comes with Next. Catches bugs. |
 
 **Not added on purpose:** no UI component library, no drag-and-drop library (pointer events by hand), no date or utility libraries, no `concurrently` (a ~20-line `scripts/dev.mjs` does the job), and no ffmpeg.wasm. Font files are vendored into `/public/fonts` instead of adding font packages. Any further dependency will be proposed with a justification before it's added.
@@ -344,7 +348,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 
 - **Unit (Vitest):** all of `src/core/*` (timeline ops, time mapping, overlays, reframe math, history coalescing, serialisation/migration, proxy decision), plus small pure helpers in `src/render` such as the audio fade-gain function and the frame-index↔time mapping.
 - **Fixtures:** short synthetic test videos generated with the bundled ffmpeg (`testsrc` + `sine`) by a script. No binary fixtures are committed.
-- **Integration test (scripted):** `npm run test:media` generates fixtures (H.264 MP4, rotated HEVC 10-bit HLG MOV, MKV, PCM-audio MOV), runs the main-process media pipeline (probe → edit copy, and thumbnails → peaks from F3) under Node, and checks the outputs with ffprobe, including cancellation and cache hits. The renderer's WebCodecs export is verified by an Electron-run smoke script that exports a 5 s fixture project and checks it with ffprobe for codec, resolution, fps and duration ±1 frame.
+- **Integration test (scripted):** `npm run test:media` generates fixtures (H.264 MP4, rotated HEVC 10-bit HLG MOV, MKV, PCM-audio MOV), runs the main-process media pipeline (probe → edit copy, and thumbnails → peaks from F3) under Node, and checks the outputs with ffprobe, including cancellation and cache hits. `npm run test:e2e` launches the built app with Playwright, imports the fixtures, edits (split, volume, mute, fit, caption), exports, and checks the MP4 with ffprobe (codec, size, fps, AAC, duration).
 - **After every feature:** `npm run lint && npm test && npm run build` must pass before committing.
 
 ## 10. Commands (to be mirrored in `CLAUDE.md`)
@@ -356,7 +360,7 @@ npm run electron:dev   # Next dev server + Electron window with hot reload
 npm test               # Vitest unit tests (run once)
 npm run test:watch     # Vitest watch mode
 npm run test:media     # media pipeline integration test on generated fixtures
-npm run test:export    # export smoke test (F11)
+npm run test:e2e       # end-to-end smoke test of the built app: import, edit, text, export, ffprobe checks
 npm run lint           # ESLint + tsc --noEmit
 npm run build          # next build (static export to /out) + compile Electron TS to /dist-electron
 npm run dist           # build + electron-builder installer for the current OS

@@ -19,6 +19,9 @@ npm run fixtures         # generate the synthetic test videos into .fixtures/ (a
 npm run lint             # ESLint + type-check of the UI (tsconfig.json) and Electron code (tsconfig.electron.json)
 npm run build            # next build (static export to out/) + tsc Electron code to dist-electron/
 npm start                # run the production build in Electron (run `npm run build` first)
+npm run dist             # build + installer for the current OS into release/ (Windows .exe, macOS .dmg, Linux AppImage)
+npm run dist:dir         # build + unpacked app in release/<os>-unpacked (fast packaging check)
+npm run test:e2e         # end-to-end smoke test of the built app (on headless Linux: xvfb-run -a npm run test:e2e)
 ```
 
 Before every commit: `npm run lint && npm test && npm run build` must all pass.
@@ -54,6 +57,11 @@ Running Electron inside a headless Linux container (e.g. cloud sessions) as root
   bundled fonts (`public/fonts`, declared in `globals.css`) before drawing. Keep font weights in sync with
   `FONT_WEIGHT` in `core/text-layout.ts`.
 - `src/components/inspector/` — right-hand panel: project settings, clip framing/audio, text overlay styling.
+- `src/render/export-engine.ts` — export: mediabunny decodes each clip's frames in order (VideoSampleSink), the
+  shared compositor draws each output frame on an OffscreenCanvas, mediabunny's CanvasSource encodes H.264
+  (WebCodecs; hardware preferred, software fallback) and the MP4 bytes stream to `electron/export.ts`, which then
+  runs one ffmpeg pass: copy video + mix audio (`core/export-plan.ts` builds the filter graph) + AAC + faststart.
+  Audio is mixed by ffmpeg because Chromium can't encode AAC on every OS (not on Linux).
 - `src/components/useShortcuts.ts` — global keyboard shortcuts (ignored while typing in inputs).
 - `src/store/editor.ts` — Zustand store: the `Project` inside an undo `History`, plus runtime media state and
   toasts kept OUTSIDE the history. All project edits go through `edit(fn, coalesceKey?)`.
@@ -61,6 +69,15 @@ Running Electron inside a headless Linux container (e.g. cloud sessions) as root
 - `src/core/` — PURE logic (no React, DOM or Electron imports). Every module has a `*.test.ts` beside it.
 - `scripts/dev.mjs` — dev launcher used by `npm run electron:dev`.
 - `scripts/fixtures.mjs`, `scripts/test-media.mjs` — synthetic test videos and the media pipeline integration test.
+
+## Releases
+
+- `electron-builder.yml` configures installers; `scripts/after-pack.cjs` drops the unused macOS ffprobe arch.
+  Only `ffmpeg-static`/`ffprobe-static` are runtime `dependencies`; everything the UI needs is bundled into `out/`
+  by `next build`, so UI libraries belong in `devDependencies` (keeps installers small).
+- `.github/workflows/release.yml`: on a pushed `v*` tag it tests on Linux, builds Windows x64 + macOS arm64/x64
+  installers and publishes a GitHub Release. Bump `version` in package.json first.
+- Apps are not code-signed (macOS ad-hoc only); README explains the first-launch step.
 
 ## Rules
 

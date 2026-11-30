@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import path from "node:path";
+import { registerExportIpc } from "./export";
 import { registerIpc } from "./ipc";
 import { buildMenu } from "./menu";
 import { registerProjectIpc } from "./project";
@@ -72,6 +73,7 @@ app.whenReady().then(() => {
   handleMediaProtocol();
   registerIpc();
   registerProjectIpc();
+  registerExportIpc();
   buildMenu(Boolean(DEV_URL));
   createWindow();
   app.on("activate", () => {
