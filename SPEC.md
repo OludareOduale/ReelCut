@@ -1,6 +1,6 @@
 # ReelCut: Specification (MVP)
 
-> Name: **ReelCut**. Repo: https://github.com/OludareOduale/ReelCut. Status: **Approved (v1.1, with text box + outline added)**.
+> Name: **ReelCut**. Repo: https://github.com/OludareOduale/ReelCut. Status: **Implemented — v1.0.0** (F0–F12). Spec v1.1 (text box + outline added).
 
 ## 1. Goal
 
@@ -380,7 +380,19 @@ Multi-track audio/video, music tracks, mixing, effects/filters/colour grading, t
 
 **Likely next after MVP** (ordered by expected value for reels): SRT import, auto-captions (Whisper), simple crossfade, music track.
 
-## 13. Risks & mitigations
+## 13. Results (v1.0.0, measured in a Linux container without a GPU)
+
+| Check | Result |
+|---|---|
+| Unit tests | 213, 100% line coverage of `src/core` |
+| Import pipeline (`test:media`) | H.264, rotated HEVC 10-bit HLG, MKV, PCM-audio MOV all play; cancel + cache verified |
+| Timeline, 5-min 1080p clip | thumbnails + waveform in ~1.9 s; scrolling 60 fps |
+| Preview | cuts ~16 ms (one display frame); 0.999x real time; scrub median 129 ms (software decode) |
+| Export 8 s mixed project | ~6 s; frames, caption, blurred background and per-clip audio levels verified |
+| Export 5:00 1080p | ~3 min (software H.264); 9000 frames; memory flat at ~1.2–1.36 GB PSS |
+| Packaged app | Linux unpacked build passes the e2e smoke test; Windows/macOS installers smoke-tested in CI |
+
+## 14. Risks & mitigations
 
 | Risk | Mitigation |
 |---|---|
@@ -392,6 +404,8 @@ Multi-track audio/video, music tracks, mixing, effects/filters/colour grading, t
 | macOS installer can't be built in the Linux dev container | Build macOS in GitHub Actions (F12). Day-to-day development and tests run on Linux. |
 | Electron security | Sandboxed renderer, contextIsolation, typed preload API, and `media://` restricted to files the user imported. |
 
-## 14. Open items
+## 15. Open items
 
-1. Optional: a few real sample clips (an iPhone HDR MOV and a camera 4K MP4) for manual testing. Synthetic fixtures cover automated tests.
+1. Test with real footage (iPhone HDR MOV, camera 4K MP4, OBS MKV); automated tests use synthetic fixtures.
+2. Re-measure scrubbing and export speed on target hardware (hardware decode/encode).
+3. Code signing (Apple Developer ID + notarisation, Windows Authenticode) to remove first-launch warnings.
