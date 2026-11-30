@@ -11,12 +11,25 @@ function isTyping(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 }
 
-/** Global playback shortcuts. Editing shortcuts arrive with their features. */
+/** Global keyboard shortcuts (see SPEC.md §7). */
 export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target)) return;
       const s = useEditor.getState();
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (mod && !e.altKey) {
+        if (key === "z" && !e.shiftKey) {
+          e.preventDefault();
+          s.undo();
+        } else if ((key === "z" && e.shiftKey) || (key === "y" && e.ctrlKey)) {
+          e.preventDefault();
+          s.redo();
+        }
+        return;
+      }
+      if (e.altKey) return;
       const project = s.history.present;
       const total = timelineDuration(project.clips);
       switch (e.key) {
@@ -32,6 +45,19 @@ export function useShortcuts(): void {
           s.seek(stepFrames(s.playheadSec, dir * frames, project.fps, total));
           break;
         }
+        case "s":
+        case "S":
+          e.preventDefault();
+          s.splitAtPlayhead();
+          break;
+        case "Delete":
+        case "Backspace":
+          e.preventDefault();
+          s.deleteSelection();
+          break;
+        case "Escape":
+          s.select(null);
+          break;
         case "Home":
           e.preventDefault();
           s.seek(0);

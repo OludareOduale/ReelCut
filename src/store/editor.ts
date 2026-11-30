@@ -9,9 +9,11 @@ import { canRedo, canUndo, commit, createHistory, endCoalescing, redo, undo, typ
 import { createId } from "@/core/id";
 import { createProject } from "@/core/project";
 import { clampToTimeline } from "@/core/playback";
-import { timelineDuration } from "@/core/timeline";
+import { removeClip, split, timelineDuration } from "@/core/timeline";
 import { DEFAULT_PX_PER_SEC, clampZoom } from "@/core/timeline-view";
 import type { MediaRuntime, Project } from "@/core/types";
+
+export type Selection = { kind: "clip"; id: string } | { kind: "overlay"; id: string } | null;
 
 export interface Toast {
   id: string;
@@ -28,6 +30,7 @@ interface EditorState {
   /** Current time on the timeline, in seconds. */
   playheadSec: number;
   playing: boolean;
+  selection: Selection;
   /** Incremented on every user seek so the preview engine can react (playback updates don't bump it). */
   seekVersion: number;
 
@@ -47,9 +50,30 @@ interface EditorState {
   /** User seek (ruler, keys, timecode): moves the playhead and tells the preview to jump. */
   seek: (sec: number) => void;
   setPlaying: (playing: boolean) => void;
+  select: (selection: Selection) => void;
+  /** Split the clip under the playhead. Returns false when there is nothing to split. */
+  splitAtPlayhead: () => boolean;
+  /** Delete the selected clip or overlay. */
+  deleteSelection: () => boolean;
 }
 
-export const useEditor = create<EditorState>()((set) => ({
+/** Keep the playhead and selection valid after undo/redo. */
+function afterHistoryChange(s: EditorState, history: History<Project>): Partial<EditorState> {
+  if (history === s.history) return {};
+  const p = history.present;
+  const total = timelineDuration(p.clips);
+  const sel = s.selection;
+  const selectionValid =
+    !sel ||
+    (sel.kind === "clip" ? p.clips.some((c) => c.id === sel.id) : p.overlays.some((o) => o.id === sel.id));
+  return {
+    history,
+    selection: selectionValid ? sel : null,
+    ...(s.playheadSec > total ? { playheadSec: total, seekVersion: s.seekVersion + 1 } : {}),
+  };
+}
+
+export const useEditor = create<EditorState>()((set, get) => ({
   history: createHistory(createProject()),
   media: {},
   toasts: [],
@@ -57,11 +81,12 @@ export const useEditor = create<EditorState>()((set) => ({
   playheadSec: 0,
   playing: false,
   seekVersion: 0,
+  selection: null,
 
   edit: (update, coalesceKey) => set((s) => ({ history: commit(s.history, update(s.history.present), coalesceKey) })),
   endEdit: () => set((s) => ({ history: endCoalescing(s.history) })),
-  undo: () => set((s) => ({ history: undo(s.history) })),
-  redo: () => set((s) => ({ history: redo(s.history) })),
+  undo: () => set((s) => afterHistoryChange(s, undo(s.history))),
+  redo: () => set((s) => afterHistoryChange(s, redo(s.history))),
 
   setMedia: (assetId, patch) =>
     set((s) => ({
@@ -77,6 +102,36 @@ export const useEditor = create<EditorState>()((set) => ({
       seekVersion: s.seekVersion + 1,
     })),
   setPlaying: (playing) => set({ playing }),
+  select: (selection) => set({ selection }),
+
+  splitAtPlayhead: () => {
+    const s = get();
+    const before = s.history.present;
+    const clips = split(before.clips, s.playheadSec, createId());
+    if (clips.length === before.clips.length) return false;
+    set({ history: commit(s.history, { ...before, clips }) });
+    return true;
+  },
+
+  deleteSelection: () => {
+    const s = get();
+    const sel = s.selection;
+    if (!sel) return false;
+    const before = s.history.present;
+    const next =
+      sel.kind === "clip"
+        ? { ...before, clips: removeClip(before.clips, sel.id) }
+        : { ...before, overlays: before.overlays.filter((o) => o.id !== sel.id) };
+    if (next.clips.length === before.clips.length && next.overlays.length === before.overlays.length) return false;
+    const total = timelineDuration(next.clips);
+    set({
+      history: commit(s.history, next),
+      selection: null,
+      playheadSec: Math.min(s.playheadSec, total),
+      seekVersion: s.seekVersion + 1,
+    });
+    return true;
+  },
 }));
 
 export const useProject = () => useEditor((s) => s.history.present);

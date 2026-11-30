@@ -150,6 +150,12 @@ export function Timeline() {
     seek(x / pxPerSec);
   };
 
+  const onClipPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>, clip: { id: string }) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    useEditor.getState().select({ kind: "clip", id: clip.id });
+  }, []);
+
   // Log-scale slider position 0..1000 <-> px/sec.
   const sliderValue = Math.round((Math.log(pxPerSec / MIN_PX_PER_SEC) / Math.log(MAX_PX_PER_SEC / MIN_PX_PER_SEC)) * 1000);
   const fromSlider = (v: number) => MIN_PX_PER_SEC * Math.pow(MAX_PX_PER_SEC / MIN_PX_PER_SEC, v / 1000);
@@ -185,7 +191,14 @@ export function Timeline() {
       </div>
 
       <div ref={scrollerRef} className="relative min-h-0 flex-1 overflow-x-auto overflow-y-hidden" data-testid="timeline-scroller">
-        <div className="relative" style={{ width: contentW, height: TIMELINE_H }}>
+        <div
+          className="relative"
+          style={{ width: contentW, height: TIMELINE_H }}
+          onPointerDown={(e) => {
+            // Clicking empty timeline space clears the selection.
+            if (e.target === e.currentTarget) useEditor.getState().select(null);
+          }}
+        >
           {/* Viewport-sized canvas that stays put while the content scrolls. */}
           <canvas ref={canvasRef} className="pointer-events-none sticky left-0 top-0 block" />
 
@@ -214,6 +227,7 @@ export function Timeline() {
                 left={starts[i] * pxPerSec}
                 width={clipDuration(clip) * pxPerSec}
                 fps={project.fps}
+                onBodyPointerDown={onClipPointerDown}
               />
             );
           })}

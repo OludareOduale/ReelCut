@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { appendMedia, createProject } from "@/core/project";
+import { makeAsset } from "@/core/test-utils/fixtures";
+import { createHistory } from "@/core/history";
+import { useEditor } from "./editor";
+
+function reset() {
+  let p = appendMedia(createProject(), makeAsset("a1", { durationSec: 10 }), "c1");
+  p = appendMedia(p, makeAsset("a2", { durationSec: 5 }), "c2");
+  useEditor.setState({ history: createHistory(p), selection: null, playheadSec: 0, seekVersion: 0 });
+}
+
+describe("editor store", () => {
+  beforeEach(reset);
+
+  it("splits at the playhead as one undoable step", () => {
+    useEditor.getState().seek(4);
+    expect(useEditor.getState().splitAtPlayhead()).toBe(true);
+    expect(useEditor.getState().history.present.clips.map((c) => c.outSec - c.inSec)).toEqual([4, 6, 5]);
+    useEditor.getState().undo();
+    expect(useEditor.getState().history.present.clips).toHaveLength(2);
+  });
+
+  it("does not split on a clip boundary", () => {
+    useEditor.getState().seek(10);
+    expect(useEditor.getState().splitAtPlayhead()).toBe(false);
+  });
+
+  it("deletes the selected clip and clamps the playhead", () => {
+    useEditor.getState().seek(14);
+    useEditor.getState().select({ kind: "clip", id: "c1" });
+    expect(useEditor.getState().deleteSelection()).toBe(true);
+    const s = useEditor.getState();
+    expect(s.history.present.clips.map((c) => c.id)).toEqual(["c2"]);
+    expect(s.selection).toBeNull();
+    expect(s.playheadSec).toBe(5);
+  });
+
+  it("does nothing without a selection", () => {
+    expect(useEditor.getState().deleteSelection()).toBe(false);
+  });
+
+  it("clears an invalid selection and clamps the playhead after undo", () => {
+    useEditor.getState().seek(4);
+    useEditor.getState().splitAtPlayhead();
+    const newId = useEditor.getState().history.present.clips[1].id;
+    useEditor.getState().select({ kind: "clip", id: newId });
+    useEditor.getState().undo();
+    expect(useEditor.getState().selection).toBeNull();
+
+    // Undo of an append shortens the timeline below the playhead.
+    useEditor.getState().edit((p) => appendMedia(p, makeAsset("a3", { durationSec: 20 }), "c3"));
+    useEditor.getState().seek(30);
+    useEditor.getState().undo();
+    expect(useEditor.getState().playheadSec).toBe(15);
+  });
+
+  it("coalesces edits with the same key", () => {
+    const { edit, endEdit } = useEditor.getState();
+    edit((p) => ({ ...p, name: "a" }), "k");
+    edit((p) => ({ ...p, name: "b" }), "k");
+    endEdit();
+    useEditor.getState().undo();
+    expect(useEditor.getState().history.present.name).toBe("Untitled project");
+  });
+});

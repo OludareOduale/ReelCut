@@ -236,6 +236,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 
 ### F5. Trim and split
 - Drag the left/right edge of a clip to trim. Snapping goes to the playhead and clip edges, and holding Alt disables snapping. A tooltip shows the new duration.
+- Trimming ripples: the clip's timeline start stays put and later clips move. Dragging the start edge to time T removes the content between the clip's start and T. Click a clip to select it; Esc or clicking empty space clears the selection.
 - **Split at playhead:** press `S` or use the toolbar button. **Delete** removes the selected clip (Backspace/Delete).
 - Undo/redo is wired for all edits from here on.
 - **AC:** Trims and splits match the unit-tested core behaviour. Undo/redo restores exact previous states.

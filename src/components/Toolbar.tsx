@@ -7,7 +7,9 @@ export function Toolbar() {
   const project = useProject();
   const canUndo = useCanUndo();
   const canRedo = useCanRedo();
-  const { undo, redo } = useEditor.getState();
+  const { undo, redo, splitAtPlayhead, deleteSelection } = useEditor.getState();
+  const hasSelection = useEditor((s) => s.selection !== null);
+  const hasClips = project.clips.length > 0;
 
   const onImport = async () => {
     const api = window.reelcut;
@@ -24,8 +26,12 @@ export function Toolbar() {
       <span className="font-semibold tracking-tight">ReelCut</span>
       <span className="text-sm text-muted">{project.name}</span>
       <div className="ml-4 flex gap-1">
-        <ToolbarButton label="Undo" onClick={undo} disabled={!canUndo} />
-        <ToolbarButton label="Redo" onClick={redo} disabled={!canRedo} />
+        <ToolbarButton label="Undo" onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" />
+        <ToolbarButton label="Redo" onClick={redo} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" />
+      </div>
+      <div className="flex gap-1">
+        <ToolbarButton label="Split" onClick={splitAtPlayhead} disabled={!hasClips} title="Split at playhead (S)" />
+        <ToolbarButton label="Delete" onClick={deleteSelection} disabled={!hasSelection} title="Delete selected (Delete)" />
       </div>
       <div className="ml-auto flex gap-2">
         <ToolbarButton label="Import…" onClick={onImport} />
@@ -40,15 +46,19 @@ export function ToolbarButton({
   onClick,
   primary = false,
   disabled = false,
+  title,
 }: {
   label: string;
   onClick?: () => void;
   primary?: boolean;
   disabled?: boolean;
+  title?: string;
 }) {
   return (
     <button
       type="button"
+      title={title}
+      onMouseUp={(e) => e.currentTarget.blur()}
       onClick={onClick}
       disabled={disabled}
       className={

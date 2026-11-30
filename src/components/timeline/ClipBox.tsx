@@ -1,8 +1,10 @@
 "use client";
 
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { SNAP_PX, snapTargets, trimTarget, type TrimEdge } from "@/core/edit-gestures";
 import { removeAsset } from "@/core/project";
 import { formatTimecode } from "@/core/time";
-import { clipDuration } from "@/core/timeline";
+import { clipDuration, clipStartTimes, trimEnd, trimStart } from "@/core/timeline";
 import type { Clip, MediaAsset, MediaRuntime } from "@/core/types";
 import { cancelPrepare, retryPrepare } from "@/lib/import-media";
 import { useEditor } from "@/store/editor";
@@ -16,6 +18,7 @@ export function ClipBox({
   left,
   width,
   fps,
+  onBodyPointerDown,
 }: {
   clip: Clip;
   asset: MediaAsset;
@@ -23,21 +26,109 @@ export function ClipBox({
   left: number;
   width: number;
   fps: number;
+  /** Pointer down on the clip body (selection / reorder drag). */
+  onBodyPointerDown?: (e: ReactPointerEvent<HTMLDivElement>, clip: Clip) => void;
 }) {
   const edit = useEditor((s) => s.edit);
+  const selected = useEditor((s) => s.selection?.kind === "clip" && s.selection.id === clip.id);
   const status = runtime?.status ?? "probing";
   const progress = Math.round((runtime?.progress ?? 0) * 100);
+  const [tip, setTip] = useState<{ text: string; edge: TrimEdge } | null>(null);
+  const drag = useRef<{ edge: TrimEdge; startX: number; edgeSec: number; clip: Clip; clipStartSec: number; index: number } | null>(null);
+
+  const onHandleDown = (edge: TrimEdge) => (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const s = useEditor.getState();
+    const clips = s.history.present.clips;
+    const index = clips.findIndex((c) => c.id === clip.id);
+    if (index < 0) return;
+    const clipStartSec = clipStartTimes(clips)[index];
+    s.select({ kind: "clip", id: clip.id });
+    drag.current = {
+      edge,
+      startX: e.clientX,
+      edgeSec: edge === "start" ? clipStartSec : clipStartSec + clipDuration(clips[index]),
+      clip: clips[index],
+      clipStartSec,
+      index,
+    };
+  };
+
+  const onHandleMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const s = useEditor.getState();
+    const pps = s.pxPerSec;
+    const r = trimTarget({
+      edge: d.edge,
+      clip: d.clip,
+      clipStartSec: d.clipStartSec,
+      pointerSec: d.edgeSec + (e.clientX - d.startX) / pps,
+      assetDurationSec: asset.durationSec,
+      // Alt disables snapping.
+      snapTo: e.altKey ? [] : snapTargets(s.history.present.clips, d.index, s.playheadSec),
+      snapThresholdSec: SNAP_PX / pps,
+    });
+    const key = `trim:${clip.id}:${e.pointerId}`;
+    s.edit(
+      (p) => ({
+        ...p,
+        clips:
+          d.edge === "start"
+            ? trimStart(p.clips, clip.id, r.inSec)
+            : trimEnd(p.clips, clip.id, r.outSec, asset.durationSec),
+      }),
+      key,
+    );
+    setTip({ text: `${formatTimecode(r.outSec - r.inSec, fps)}${r.snapped !== null ? " · snapped" : ""}`, edge: d.edge });
+  };
+
+  const onHandleUp = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    setTip(null);
+    useEditor.getState().endEdit();
+  };
+
+  const handle = (edge: TrimEdge) => (
+    <div
+      className={`absolute top-0 z-20 h-full w-2 cursor-ew-resize ${edge === "start" ? "left-0" : "right-0"} ${
+        selected ? "bg-white/70" : "hover:bg-white/40"
+      }`}
+      onPointerDown={onHandleDown(edge)}
+      onPointerMove={onHandleMove}
+      onPointerUp={onHandleUp}
+      onPointerCancel={onHandleUp}
+      data-trim={edge}
+      aria-label={edge === "start" ? "Trim start" : "Trim end"}
+    />
+  );
 
   return (
     <div
-      className={`absolute overflow-hidden rounded-[3px] border ${
-        status === "error" ? "border-red-500/80" : "border-accent/70"
+      className={`absolute overflow-visible rounded-[3px] border ${
+        status === "error" ? "border-red-500/80" : selected ? "border-white ring-1 ring-white" : "border-accent/70"
       }`}
       style={{ left, width, top: VIDEO_TOP, height: VIDEO_H }}
       data-status={status}
       data-clip-id={clip.id}
+      data-selected={selected || undefined}
       title={asset.originalPath}
+      onPointerDown={(e) => onBodyPointerDown?.(e, clip)}
     >
+      {width >= 12 && handle("start")}
+      {width >= 12 && handle("end")}
+      {tip && (
+        <div
+          className={`pointer-events-none absolute -top-6 z-30 whitespace-nowrap rounded bg-black px-1.5 py-0.5 font-mono text-[10px] text-white ${
+            tip.edge === "start" ? "left-0" : "right-0"
+          }`}
+        >
+          {tip.text}
+        </div>
+      )}
       {width > 40 && (
         <div className="absolute left-0 top-0 flex max-w-full items-center gap-1.5 rounded-br bg-black/65 px-1.5 py-0.5 text-[10px] leading-tight">
           <span className="truncate font-medium">{asset.name}</span>
