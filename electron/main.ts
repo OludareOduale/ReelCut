@@ -15,6 +15,15 @@ registerSchemes();
 /** Windows whose renderer reports unsaved changes. */
 const dirtyWindows = new Set<number>();
 const closeHandlers = new Map<number, () => void>();
+/**
+ * True while the app is quitting (Cmd+Q, menu Quit). A window with unsaved changes cancels
+ * the quit to ask first; once it closes, the quit must be resumed — on macOS closing the
+ * last window doesn't quit the app by itself.
+ */
+let quitting = false;
+app.on("before-quit", () => {
+  quitting = true;
+});
 ipcMain.on("app:setDirty", (e, dirty: boolean) => {
   if (dirty) dirtyWindows.add(e.sender.id);
   else dirtyWindows.delete(e.sender.id);
@@ -42,9 +51,14 @@ function createWindow(): void {
 
   // Closing with unsaved changes: let the renderer ask (it may need to save first).
   let closeConfirmed = false;
+  let resumeQuit = false;
   win.on("close", (event) => {
     if (closeConfirmed || !dirtyWindows.has(win.webContents.id)) return;
     event.preventDefault();
+    // Preventing the close also cancels an in-progress quit; remember it so it can resume
+    // after "Save"/"Don't Save". "Cancel" never calls closeNow, so the app keeps running.
+    resumeQuit = quitting;
+    quitting = false;
     win.webContents.send("app:closeRequested");
   });
   const id = win.webContents.id;
@@ -52,6 +66,7 @@ function createWindow(): void {
   closeHandlers.set(id, () => {
     closeConfirmed = true;
     win.close();
+    if (resumeQuit) app.quit();
   });
 
   // Never navigate away from the app; open external links in the OS browser.

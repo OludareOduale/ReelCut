@@ -88,7 +88,10 @@ function probe(file) {
   assert.deepEqual(errors, [], "no page errors");
 
   console.log(`✓ smoke test passed: exported 8 s in ${seconds.toFixed(1)} s -> ${out}`);
-  await app.close();
+  // Quitting with unsaved changes goes through the (mocked) "Don't Save" prompt; it must still exit.
+  const exited = await Promise.race([app.close().then(() => true), new Promise((r) => setTimeout(() => r(false), 20000))]);
+  assert.ok(exited, "app did not quit after the unsaved-changes prompt");
+  process.exit(0);
 })().catch((err) => {
   console.error("✗ smoke test failed:", err.message);
   process.exit(1);
