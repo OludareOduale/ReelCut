@@ -2,7 +2,7 @@
  * Project creation, project-level edits and (de)serialisation for `.reelcut` files.
  */
 import { DEFAULT_BOX, DEFAULT_OUTLINE } from "./overlays";
-import { defaultReframe, outputSize } from "./reframe";
+import { clampReframe, defaultReframe, fillZoom, outputSize } from "./reframe";
 import {
   FONT_FAMILIES,
   type AspectRatio,
@@ -43,6 +43,26 @@ export function appendMedia(project: Project, asset: MediaAsset, clipId: string)
     reframe: defaultReframe({ w: asset.width, h: asset.height }, outputSize(project.aspect)),
   };
   return { ...project, assets: [...project.assets, asset], clips: [...project.clips, clip] };
+}
+
+/**
+ * Change the project's aspect ratio, keeping each clip's framing relative to "fill":
+ * a clip that filled the old frame fills the new one, and pan offsets are kept.
+ */
+export function setAspect(project: Project, aspect: AspectRatio): Project {
+  if (aspect === project.aspect) return project;
+  const oldOut = outputSize(project.aspect);
+  const newOut = outputSize(aspect);
+  const assets = new Map(project.assets.map((a) => [a.id, a]));
+  const clips = project.clips.map((clip) => {
+    const asset = assets.get(clip.assetId);
+    if (!asset) return clip;
+    const src = { w: asset.width, h: asset.height };
+    const relativeToFill = clip.reframe.zoom / fillZoom(src, oldOut);
+    const reframe = clampReframe(src, newOut, { ...clip.reframe, zoom: relativeToFill * fillZoom(src, newOut) });
+    return { ...clip, reframe };
+  });
+  return { ...project, aspect, clips };
 }
 
 /** Remove an asset and every clip that uses it. */

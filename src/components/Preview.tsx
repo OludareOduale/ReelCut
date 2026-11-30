@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { stepFrames } from "@/core/playback";
-import { outputSize } from "@/core/reframe";
+import { clampReframe, defaultReframe, outputSize, panByPixels } from "@/core/reframe";
 import { formatTimecode } from "@/core/time";
-import { timelineDuration } from "@/core/timeline";
+import { locate, timelineDuration, updateClip } from "@/core/timeline";
 import { PreviewEngine } from "@/render/preview-engine";
 import { useEditor, useProject } from "@/store/editor";
 
@@ -80,14 +80,88 @@ export function Preview() {
     currentEngine?.refresh();
   }, [displayW, displayH, out.w, out.h]);
 
+  // Reframe the clip under the playhead: drag pans, wheel zooms, double-click resets to fill.
+  const clipUnderPlayhead = () => {
+    const s = useEditor.getState();
+    const p = s.history.present;
+    const loc = locate(p.clips, Math.min(s.playheadSec, timelineDuration(p.clips) - 1e-6));
+    const asset = loc && p.assets.find((a) => a.id === loc.clip.assetId);
+    return loc && asset ? { clip: loc.clip, src: { w: asset.width, h: asset.height } } : null;
+  };
+  const toOutputPx = (cssPx: number) => (displayW > 0 ? (cssPx * out.w) / displayW : 0);
+  const pan = useRef<{ x: number; y: number; id: string; key: string } | null>(null);
+  const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      const target = clipUnderPlayhead();
+      if (!target) return;
+      e.preventDefault();
+      const s = useEditor.getState();
+      const o = outputSize(s.history.present.aspect);
+      s.select({ kind: "clip", id: target.clip.id });
+      s.edit(
+        (p) => ({
+          ...p,
+          clips: updateClip(p.clips, target.clip.id, {
+            reframe: clampReframe(target.src, o, { ...target.clip.reframe, zoom: target.clip.reframe.zoom * Math.exp(-e.deltaY * 0.0015) }),
+          }),
+        }),
+        `wheel-zoom:${target.clip.id}`,
+      );
+      if (wheelTimer.current) clearTimeout(wheelTimer.current);
+      wheelTimer.current = setTimeout(() => useEditor.getState().endEdit(), 400);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, []);
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col items-center gap-2">
       <div ref={containerRef} className="flex min-h-0 w-full flex-1 items-center justify-center">
         <canvas
           ref={canvasRef}
-          className="rounded-sm bg-black shadow-lg ring-1 ring-border"
-          style={{ width: displayW, height: displayH }}
+          className={`rounded-sm bg-black shadow-lg ring-1 ring-border ${project.clips.length ? "cursor-grab active:cursor-grabbing" : ""}`}
+          style={{ width: displayW, height: displayH, touchAction: "none" }}
           data-testid="preview-canvas"
+          onPointerDown={(e) => {
+            const target = clipUnderPlayhead();
+            if (!target || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            useEditor.getState().select({ kind: "clip", id: target.clip.id });
+            pan.current = { x: e.clientX, y: e.clientY, id: target.clip.id, key: `pan:${target.clip.id}:${e.pointerId}:${Date.now()}` };
+          }}
+          onPointerMove={(e) => {
+            const drag = pan.current;
+            if (!drag) return;
+            const dx = toOutputPx(e.clientX - drag.x);
+            const dy = toOutputPx(e.clientY - drag.y);
+            drag.x = e.clientX;
+            drag.y = e.clientY;
+            const s = useEditor.getState();
+            const p = s.history.present;
+            const clip = p.clips.find((c) => c.id === drag.id);
+            const asset = clip && p.assets.find((a) => a.id === clip.assetId);
+            if (!clip || !asset) return;
+            const reframe = panByPixels({ w: asset.width, h: asset.height }, out, clip.reframe, dx, dy);
+            s.edit((pp) => ({ ...pp, clips: updateClip(pp.clips, drag.id, { reframe }) }), drag.key);
+          }}
+          onPointerUp={() => {
+            if (pan.current) useEditor.getState().endEdit();
+            pan.current = null;
+          }}
+          onPointerCancel={() => {
+            pan.current = null;
+            useEditor.getState().endEdit();
+          }}
+          onDoubleClick={() => {
+            const target = clipUnderPlayhead();
+            if (!target) return;
+            const o = outputSize(useEditor.getState().history.present.aspect);
+            useEditor.getState().edit((p) => ({ ...p, clips: updateClip(p.clips, target.clip.id, { reframe: defaultReframe(target.src, o) }) }));
+          }}
         />
       </div>
       <Transport />

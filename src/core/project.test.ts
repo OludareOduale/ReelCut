@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyStylePreset, createOverlay } from "./overlays";
-import { ProjectParseError, appendMedia, createProject, removeAsset, deserialize, findMissingAssets, serialize } from "./project";
+import { ProjectParseError, appendMedia, createProject, removeAsset, setAspect, deserialize, findMissingAssets, serialize } from "./project";
 import { makeAsset, makeClip } from "./test-utils/fixtures";
 import type { Project } from "./types";
 
@@ -143,5 +143,32 @@ describe("appendMedia / removeAsset", () => {
     const out = removeAsset(p, "a1");
     expect(out.assets.map((a) => a.id)).toEqual(["a2"]);
     expect(out.clips.map((c) => c.id)).toEqual(["c2"]);
+  });
+});
+
+describe("setAspect", () => {
+  it("keeps clips filling the frame and keeps offsets", () => {
+    let p = appendMedia(createProject(), makeAsset("a1", { width: 1920, height: 1080 }), "c1");
+    p = { ...p, clips: [{ ...p.clips[0], reframe: { ...p.clips[0].reframe, offsetX: 0.5 } }] };
+    const square = setAspect(p, "1:1");
+    expect(square.aspect).toBe("1:1");
+    expect(square.clips[0].reframe.zoom).toBeCloseTo(16 / 9); // fill zoom for 16:9 in 1:1
+    expect(square.clips[0].reframe.offsetX).toBe(0.5);
+    const wide = setAspect(square, "16:9");
+    expect(wide.clips[0].reframe.zoom).toBeCloseTo(1);
+  });
+
+  it("keeps a zoomed-out clip relatively zoomed out", () => {
+    const p = appendMedia(createProject(), makeAsset("a1", { width: 1920, height: 1080 }), "c1");
+    const fitted = { ...p, clips: [{ ...p.clips[0], reframe: { zoom: 1, offsetX: 0, offsetY: 0 } }] };
+    // In 9:16, zoom 1 is fill / (16/9)^2; in 1:1 that ratio is clamped to the minimum (fit = 1).
+    expect(setAspect(fitted, "1:1").clips[0].reframe.zoom).toBe(1);
+  });
+
+  it("returns the same project for the same aspect and skips clips without assets", () => {
+    const p = appendMedia(createProject(), makeAsset("a1"), "c1");
+    expect(setAspect(p, "9:16")).toBe(p);
+    const orphan = { ...p, assets: [] };
+    expect(setAspect(orphan, "1:1").clips[0]).toBe(orphan.clips[0]);
   });
 });
