@@ -54,7 +54,7 @@ npm install
 npm run electron:dev
 ```
 
-Installers are built by GitHub Actions (`.github/workflows/release.yml`) when a `v*` tag is pushed.
+Installers are built by GitHub Actions (`.github/workflows/release.yml`) when the `release` branch or a `v*` tag is pushed; the version comes from `package.json`.
 
 Bundled fonts (Inter, Montserrat, Bebas Neue, Merriweather) are under the SIL Open Font License; see `public/fonts`.
 ffmpeg/ffprobe binaries come from `ffmpeg-static` / `ffprobe-static` (GPL builds).

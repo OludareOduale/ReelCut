@@ -75,7 +75,7 @@ Running Electron inside a headless Linux container (e.g. cloud sessions) as root
 - `electron-builder.yml` configures installers; `scripts/after-pack.cjs` drops the unused macOS ffprobe arch.
   Only `ffmpeg-static`/`ffprobe-static` are runtime `dependencies`; everything the UI needs is bundled into `out/`
   by `next build`, so UI libraries belong in `devDependencies` (keeps installers small).
-- `.github/workflows/release.yml`: on a pushed `v*` tag it tests on Linux, builds Windows x64 + macOS arm64/x64
+- `.github/workflows/release.yml`: on a push to the `release` branch (`git push origin main:release`) or a `v*` tag it tests on Linux, builds Windows x64 + macOS arm64/x64
   installers and publishes a GitHub Release. Bump `version` in package.json first.
 - Apps are not code-signed (macOS ad-hoc only); README explains the first-launch step.
 
