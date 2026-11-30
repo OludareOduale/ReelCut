@@ -44,6 +44,13 @@ Running Electron inside a headless Linux container (e.g. cloud sessions) as root
     scroll/zoom) under DOM clip boxes (`ClipBox.tsx`). Sprites/peaks are loaded once in `assets-cache.ts`.
     Vertical sizes live in `layout.ts`. Never size a canvas to the full timeline width (5-min clips at max zoom
     exceed browser canvas limits).
+- `src/render/` — `compositor.ts` (`drawFrame`: background, reframed video; shared by preview and export, works in
+  output pixels) and `preview-engine.ts` (two `<video>` decks A/B; the active video is the clock; the standby
+  deck pre-rolls the next clip 1 s before a cut; audio via WebAudio gain nodes).
+  - User seeks go through the store's `seek()` (bumps `seekVersion`); playback updates use `setPlayhead()`.
+    Never call `seek()` from playback code, or the engine will restart itself every frame.
+  - `window.__reelcutPreview` exposes the engine (with `stats.cutGapsMs` / `stats.frameRenderMs`) for e2e checks.
+- `src/components/useShortcuts.ts` — global keyboard shortcuts (ignored while typing in inputs).
 - `src/store/editor.ts` — Zustand store: the `Project` inside an undo `History`, plus runtime media state and
   toasts kept OUTSIDE the history. All project edits go through `edit(fn, coalesceKey?)`.
 - `src/lib/` — renderer-side flows that talk to `window.reelcut` (e.g. `import-media.ts`).

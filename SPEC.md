@@ -231,6 +231,7 @@ Implement `src/core/*` from §5 with thorough tests, including edge cases: split
 - The preview engine keeps one `<video>` per asset (using `media://` URLs), seeks to `locate(t).sourceSec`, and pre-rolls the next clip ~1 s before a cut so transitions don't stall. Audio comes from the active `<video>` element with clip volume/mute applied (WebAudio GainNode for >100%).
 - Timecode display: `current / total` as `mm:ss.ff`.
 - **AC:** Playback across 3+ clips has no visible gap > 1 frame at cuts on a typical machine. Scrubbing updates the frame in < 100 ms. The playhead stays in sync with audio.
+- **Measured (Linux container, software decoding, no GPU):** cut gaps 15–17 ms (one display frame), playback rate 0.999× real time, scrub median 129 ms / max 243 ms on a 1080p H.264 source with 1 s GOPs. Scrub latency is decode-bound; to be re-measured on target hardware with hardware decoding.
 - Commit: `feat(preview): canvas preview player synced to timeline`
 
 ### F5. Trim and split

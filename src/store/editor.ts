@@ -8,6 +8,8 @@ import { create } from "zustand";
 import { canRedo, canUndo, commit, createHistory, endCoalescing, redo, undo, type History } from "@/core/history";
 import { createId } from "@/core/id";
 import { createProject } from "@/core/project";
+import { clampToTimeline } from "@/core/playback";
+import { timelineDuration } from "@/core/timeline";
 import { DEFAULT_PX_PER_SEC, clampZoom } from "@/core/timeline-view";
 import type { MediaRuntime, Project } from "@/core/types";
 
@@ -25,6 +27,9 @@ interface EditorState {
   pxPerSec: number;
   /** Current time on the timeline, in seconds. */
   playheadSec: number;
+  playing: boolean;
+  /** Incremented on every user seek so the preview engine can react (playback updates don't bump it). */
+  seekVersion: number;
 
   /** Apply an undoable edit. Edits with the same coalesceKey merge into one undo step. */
   edit: (update: (project: Project) => Project, coalesceKey?: string) => void;
@@ -37,7 +42,11 @@ interface EditorState {
   pushToast: (kind: Toast["kind"], message: string) => void;
   dismissToast: (id: string) => void;
   setZoom: (pxPerSec: number) => void;
+  /** Playhead update from playback (does not trigger a seek). */
   setPlayhead: (sec: number) => void;
+  /** User seek (ruler, keys, timecode): moves the playhead and tells the preview to jump. */
+  seek: (sec: number) => void;
+  setPlaying: (playing: boolean) => void;
 }
 
 export const useEditor = create<EditorState>()((set) => ({
@@ -46,6 +55,8 @@ export const useEditor = create<EditorState>()((set) => ({
   toasts: [],
   pxPerSec: DEFAULT_PX_PER_SEC,
   playheadSec: 0,
+  playing: false,
+  seekVersion: 0,
 
   edit: (update, coalesceKey) => set((s) => ({ history: commit(s.history, update(s.history.present), coalesceKey) })),
   endEdit: () => set((s) => ({ history: endCoalescing(s.history) })),
@@ -60,6 +71,12 @@ export const useEditor = create<EditorState>()((set) => ({
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   setZoom: (pxPerSec) => set({ pxPerSec: clampZoom(pxPerSec) }),
   setPlayhead: (sec) => set({ playheadSec: Math.max(0, sec) }),
+  seek: (sec) =>
+    set((s) => ({
+      playheadSec: clampToTimeline(sec, timelineDuration(s.history.present.clips)),
+      seekVersion: s.seekVersion + 1,
+    })),
+  setPlaying: (playing) => set({ playing }),
 }));
 
 export const useProject = () => useEditor((s) => s.history.present);

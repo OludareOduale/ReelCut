@@ -6,6 +6,7 @@ import { MAX_PX_PER_SEC, MIN_PX_PER_SEC, fitZoom, zoomAround } from "@/core/time
 import { useEditor, useProject } from "@/store/editor";
 import { subscribe } from "./assets-cache";
 import { ClipBox } from "./ClipBox";
+import { Playhead } from "./Playhead";
 import { drawTimeline } from "./draw";
 import { END_PADDING_PX, RULER_H, TEXT_H, TEXT_TOP, TIMELINE_H } from "./layout";
 
@@ -13,8 +14,7 @@ export function Timeline() {
   const project = useProject();
   const media = useEditor((s) => s.media);
   const pxPerSec = useEditor((s) => s.pxPerSec);
-  const playheadSec = useEditor((s) => s.playheadSec);
-  const { setZoom, setPlayhead } = useEditor.getState();
+  const { setZoom, seek } = useEditor.getState();
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -147,7 +147,7 @@ export function Timeline() {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     const x = clientX - scroller.getBoundingClientRect().left + scroller.scrollLeft;
-    setPlayhead(Math.min(Math.max(0, x / pxPerSec), total));
+    seek(x / pxPerSec);
   };
 
   // Log-scale slider position 0..1000 <-> px/sec.
@@ -231,14 +231,7 @@ export function Timeline() {
             </div>
           )}
 
-          {/* Playhead */}
-          <div
-            className="pointer-events-none absolute top-0 z-10 w-px bg-red-500"
-            style={{ left: playheadSec * pxPerSec, height: TIMELINE_H }}
-            data-testid="playhead"
-          >
-            <div className="absolute -left-[5px] top-0 h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-red-500" />
-          </div>
+          <Playhead scrollerRef={scrollerRef} />
         </div>
       </div>
     </div>
